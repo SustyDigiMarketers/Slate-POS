@@ -1,0 +1,487 @@
+{
+  "total": 60,
+  "passedCount": 60,
+  "failedCount": 0,
+  "results": [
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT products rejected",
+      "query": "SELECT * FROM public.products;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table products",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT stores rejected",
+      "query": "SELECT * FROM public.stores;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table stores",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT user_profiles rejected",
+      "query": "SELECT * FROM public.user_profiles;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table user_profiles",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT business_subscriptions rejected",
+      "query": "SELECT * FROM public.business_subscriptions;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table business_subscriptions",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT _internal_auth_link_tokens rejected",
+      "query": "SELECT * FROM public._internal_auth_link_tokens;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table _internal_auth_link_tokens",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT payment_webhook_events rejected",
+      "query": "SELECT * FROM public.payment_webhook_events;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table payment_webhook_events",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT security_rate_limits rejected",
+      "query": "SELECT * FROM public.security_rate_limits;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table security_rate_limits",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon INSERT sales rejected",
+      "query": "INSERT INTO public.sales (id, organization_id, grand_total) VALUES ('sale_hack', 'org_apex_01', 100);",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table sales",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon EXECUTE resolve_and_link_user_profile rejected",
+      "query": "SELECT public.resolve_and_link_user_profile();",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for function resolve_and_link_user_profile",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon EXECUTE process_sale_atomic rejected",
+      "query": "SELECT public.process_sale_atomic('{}'::jsonb, '[]'::jsonb, '[]'::jsonb);",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for function process_sale_atomic",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon EXECUTE get_financial_summary_aggregates rejected",
+      "query": "SELECT * FROM public.get_financial_summary_aggregates('org_apex_01');",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for function get_financial_summary_aggregates",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon EXECUTE consume_security_rate_limit rejected",
+      "query": "SELECT * FROM public.consume_security_rate_limit('test', 5, 60);",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for function consume_security_rate_limit",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Alpha user sees only Alpha products",
+      "query": "SELECT id FROM public.products;",
+      "expected": "Only Alpha products, no prod_beta_1",
+      "actual": "[\"prod_alpha_1\",\"prod_alpha_del\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Alpha user sees only Alpha customers",
+      "query": "SELECT id FROM public.customers;",
+      "expected": "Only cust_alpha_1",
+      "actual": "[\"cust_alpha_1\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Alpha user sees only Alpha chart_of_accounts",
+      "query": "SELECT id FROM public.chart_of_accounts;",
+      "expected": "Only coa_alpha_1010",
+      "actual": "[\"coa_alpha_1010\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Alpha user cannot update Beta product (0 rows)",
+      "query": "UPDATE public.products SET selling_price = 999 WHERE id = 'prod_beta_1';",
+      "expected": "affectedRows = 0",
+      "actual": "affectedRows = 0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Cross-org financial summary RPC rejected",
+      "query": "get_financial_summary_aggregates(orgBetaId)",
+      "expected": "Error 42501",
+      "actual": "Access Denied: Organization ID mismatch or unauthorized cross-tenant report access.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "Cashier blocked from altering product prices (0 rows)",
+      "query": "UPDATE products SET selling_price = 1.00",
+      "expected": "affectedRows = 0",
+      "actual": "affectedRows = 0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "STORE_OFFICER blocked from deleting products (0 rows)",
+      "query": "DELETE FROM products",
+      "expected": "affectedRows = 0",
+      "actual": "affectedRows = 0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "MANAGER allowed to delete products in own org",
+      "query": "DELETE FROM products",
+      "expected": "affectedRows = 1",
+      "actual": "affectedRows = 1",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "MANAGER blocked from writing role_navigation_configs",
+      "query": "INSERT role_navigation_configs as MANAGER",
+      "expected": "Error 42501 RLS violation",
+      "actual": "new row violates row-level security policy for table \"role_navigation_configs\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "ORG_ADMIN allowed to update role_navigation_configs for PURCHASE_OFFICER",
+      "query": "INSERT/UPDATE role_navigation_configs as ORG_ADMIN",
+      "expected": "Permitted",
+      "actual": "Permitted",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "ORG_ADMIN blocked from configuring SUPER_ADMIN nav",
+      "query": "INSERT role_navigation_configs SUPER_ADMIN",
+      "expected": "Error 42501 RLS violation",
+      "actual": "new row violates row-level security policy for table \"role_navigation_configs\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "MANAGER denied direct SELECT on business_subscriptions",
+      "query": "SELECT business_subscriptions as MANAGER",
+      "expected": "0 rows",
+      "actual": "0 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "ORG_ADMIN allowed SELECT on own business_subscriptions",
+      "query": "SELECT business_subscriptions as ORG_ADMIN",
+      "expected": "1 row (sub_alpha)",
+      "actual": "1 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "CASHIER allowed get_my_subscription_status() RPC",
+      "query": "SELECT get_my_subscription_status() as CASHIER",
+      "expected": "ACTIVE",
+      "actual": "[{\"status\":\"ACTIVE\"}]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "ORG_ADMIN blocked from direct UPDATE on business_subscriptions (grant revoked)",
+      "query": "UPDATE business_subscriptions",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table business_subscriptions",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "CASHIER blocked from reading chart_of_accounts (0 rows)",
+      "query": "SELECT chart_of_accounts as CASHIER",
+      "expected": "0 rows",
+      "actual": "0 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "MANAGER blocked from direct INSERT into general_ledger (revoked)",
+      "query": "INSERT general_ledger as MANAGER",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table general_ledger",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "CASHIER blocked from inserting hardware_printers",
+      "query": "INSERT hardware_printers as CASHIER",
+      "expected": "Error 42501 RLS violation",
+      "actual": "new row violates row-level security policy for table \"hardware_printers\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 4: Profile Escalation Lock",
+      "testName": "Cashier self-promotion to SUPER_ADMIN rejected",
+      "query": "UPDATE user_profiles SET role = SUPER_ADMIN",
+      "expected": "Error 42501",
+      "actual": "Users are prohibited from modifying their own role.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 4: Profile Escalation Lock",
+      "testName": "Cashier self-deactivation rejected",
+      "query": "UPDATE user_profiles SET is_active = false",
+      "expected": "Error 42501",
+      "actual": "Users cannot alter their own account activation status.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 4: Profile Escalation Lock",
+      "testName": "Cashier allowed to update own display name",
+      "query": "UPDATE user_profiles SET name = ...",
+      "expected": "Permitted",
+      "actual": "Permitted",
+      "passed": true
+    },
+    {
+      "suite": "Suite 4: Profile Escalation Lock",
+      "testName": "ORG_ADMIN blocked from promoting user to SUPER_ADMIN",
+      "query": "ORG_ADMIN UPDATE role = SUPER_ADMIN",
+      "expected": "Error 42501",
+      "actual": "Organization Admins cannot assign or modify Super Admin roles.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Unconfirmed email NOT linked by trigger & RPC returns UNVERIFIED_EMAIL",
+      "query": "INSERT unconfirmed auth.users + RPC",
+      "expected": "NULL & UNVERIFIED_EMAIL",
+      "actual": "null & UNVERIFIED_EMAIL",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Pending invitation returns INVITATION_PENDING without linking",
+      "query": "INSERT invited auth.users + RPC",
+      "expected": "INVITATION_PENDING",
+      "actual": "INVITATION_PENDING",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Non-superuser supabase_auth_admin trigger links confirmed normalized email",
+      "query": "INSERT confirmed auth.users as supabase_auth_admin",
+      "expected": "66666666-6666-6666-6666-666666666666",
+      "actual": "66666666-6666-6666-6666-666666666666",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Confirming pending user UPDATE fires trigger and links profile",
+      "query": "UPDATE auth.users SET email_confirmed_at = now()",
+      "expected": "99999999-9999-9999-9999-999999999999",
+      "actual": "99999999-9999-9999-9999-999999999999",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Unique index idx_user_profiles_single_active_email blocks case/space duplicate",
+      "query": "INSERT DUP@test.com active",
+      "expected": "Error 23505 unique_violation",
+      "actual": "duplicate key value violates unique constraint \"idx_user_profiles_single_active_email\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Duplicate active email profiles rejected by trigger & RPC (CONFLICT_DUPLICATE_EMAIL)",
+      "query": "INSERT dup auth.users + RPC (legacy no-index sim)",
+      "expected": "NULL & CONFLICT_DUPLICATE_EMAIL",
+      "actual": "null & CONFLICT_DUPLICATE_EMAIL",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Inactive profile rejected (PROFILE_INACTIVE)",
+      "query": "INSERT inactive auth.users + RPC",
+      "expected": "PROFILE_INACTIVE",
+      "actual": "PROFILE_INACTIVE",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Inactive organization rejected (ORG_INACTIVE_OR_MISSING)",
+      "query": "INSERT auth.users for inactive org + RPC",
+      "expected": "NULL & ORG_INACTIVE_OR_MISSING",
+      "actual": "null & ORG_INACTIVE_OR_MISSING",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Cashier updating other profile auth_user_id blocked by RLS (0 rows)",
+      "query": "UPDATE other user auth_user_id as CASHIER",
+      "expected": "affectedRows = 0",
+      "actual": "affectedRows = 0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Cashier changing own auth_user_id rejected (42501)",
+      "query": "UPDATE own auth_user_id as CASHIER",
+      "expected": "Error 42501",
+      "actual": "Direct modification of auth_user_id is prohibited. Profiles must be linked via verified authentication workflows.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "ORG_ADMIN direct auth_user_id update without token rejected (42501)",
+      "query": "UPDATE auth_user_id directly as ORG_ADMIN",
+      "expected": "Error 42501",
+      "actual": "Direct modification of auth_user_id is prohibited. Profiles must be linked via verified authentication workflows.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Expired link token rejected (42501)",
+      "query": "UPDATE auth_user_id with expired token",
+      "expected": "Error 42501",
+      "actual": "Direct modification of auth_user_id is prohibited. Profiles must be linked via verified authentication workflows.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Already-linked UID email change blocks relinking & flags CONFLICT_CLAIMED",
+      "query": "UPDATE auth.users SET email = newmail@test.com + RPC",
+      "expected": "NULL target & CONFLICT_CLAIMED",
+      "actual": "null & CONFLICT_CLAIMED",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "Cashier inserting store rejected by RLS",
+      "query": "INSERT stores as CASHIER",
+      "expected": "Error 42501",
+      "actual": "new row violates row-level security policy for table \"stores\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "STORE_OFFICER inserting store rejected by RLS",
+      "query": "INSERT stores as STORE_OFFICER",
+      "expected": "Error 42501",
+      "actual": "new row violates row-level security policy for table \"stores\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "MANAGER inserting store in own org permitted (BRANCH_MANAGE)",
+      "query": "INSERT stores as MANAGER",
+      "expected": "Permitted",
+      "actual": "Permitted",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "ORG_ADMIN cross-org store insertion rejected",
+      "query": "INSERT stores cross-org",
+      "expected": "Error 42501",
+      "actual": "new row violates row-level security policy for table \"stores\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "Authenticated DELETE on stores rejected (revoked)",
+      "query": "DELETE FROM stores",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table stores",
+      "passed": true
+    },
+    {
+      "suite": "Suite 7: Audit Logs",
+      "testName": "Authenticated INSERT into audit_logs rejected",
+      "query": "INSERT audit_logs as ORG_ADMIN",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table audit_logs",
+      "passed": true
+    },
+    {
+      "suite": "Suite 7: Audit Logs",
+      "testName": "service_role INSERT into audit_logs permitted",
+      "query": "INSERT audit_logs as service_role",
+      "expected": "Permitted",
+      "actual": "Permitted",
+      "passed": true
+    },
+    {
+      "suite": "Suite 7: Audit Logs",
+      "testName": "MANAGER reading own org audit_logs permitted",
+      "query": "SELECT audit_logs as MANAGER",
+      "expected": "1 row",
+      "actual": "1 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 7: Audit Logs",
+      "testName": "CASHIER denied reading audit_logs (0 rows)",
+      "query": "SELECT audit_logs as CASHIER",
+      "expected": "0 rows",
+      "actual": "0 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 8: Atomic RPCs",
+      "testName": "CASHIER checkout via process_sale_atomic succeeds with server pricing",
+      "query": "process_sale_atomic(...)",
+      "expected": "status=SUCCESS",
+      "actual": "{\"status\":\"SUCCESS\",\"sale_id\":\"sale_test_1\",\"amount_paid\":236,\"grand_total\":236,\"payment_status\":\"PAID\",\"unpaid_balance\":0,\"change_returned\":0}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 8: Atomic RPCs",
+      "testName": "STORE_OFFICER blocked from process_sale_atomic",
+      "query": "process_sale_atomic as STORE_OFFICER",
+      "expected": "Error 42501",
+      "actual": "Access Denied: Role STORE_OFFICER is not authorized to process POS checkout sales",
+      "passed": true
+    },
+    {
+      "suite": "Suite 8: Atomic RPCs",
+      "testName": "CASHIER blocked from approving refund via process_refund_atomic",
+      "query": "process_refund_atomic as CASHIER",
+      "expected": "Error 42501",
+      "actual": "Access Denied: Role CASHIER is not authorized to approve refunds",
+      "passed": true
+    },
+    {
+      "suite": "Suite 8: Atomic RPCs",
+      "testName": "MANAGER refund via process_refund_atomic succeeds & restocks stock (20->18->19)",
+      "query": "process_refund_atomic as MANAGER",
+      "expected": "status=SUCCESS & current_stock=19",
+      "actual": "{\"status\":\"SUCCESS\",\"refund_id\":\"ref_mgr_1\"} stock=19.00",
+      "passed": true
+    }
+  ]
+}

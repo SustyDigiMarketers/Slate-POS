@@ -1,0 +1,836 @@
+/**
+ * SLATE POS — Sales, Quotations, Credit Notes, Sync Outbox & Realtime Service
+ */
+
+import { CreditNote, Quotation, RefundRecord, Sale, SyncOutboxItem } from '../../types';
+import { SELECT_COLUMNS } from './columns';
+import { resolveApiUrl } from '../apiUrl';
+import {
+  buildPaginationRange,
+  cachedTenantQuery,
+  getSupabase,
+  getSupabaseSession,
+  handleSchemaTableError,
+  invalidateTenantCache,
+  isTableMarkedUnavailable,
+  PaginatedQueryOptions,
+  PaginatedResult,
+  sanitizeBranchIdForDb,
+} from './core';
+
+function mapDbSaleRow(row: any): Sale {
+  return {
+    id: row.id,
+    receiptNumber: row.receipt_number,
+    invoiceNumber: row.invoice_number,
+    organizationId: row.organization_id,
+    branchId: row.branch_id,
+    branchName: row.branch_name || row.branch_id || 'Main Branch',
+    cashierId: row.cashier_id,
+    cashierName: row.cashier_name,
+    customerId: row.customer_id || undefined,
+    customerName: row.customer_name || undefined,
+    customerPhone: row.customer_phone || undefined,
+    customerGstin: row.customer_gstin || undefined,
+    subtotal: Number(row.subtotal),
+    discountTotal: Number(row.total_discount || 0),
+    taxableTotal: Number(row.subtotal) - Number(row.total_discount || 0),
+    cgstTotal: Number(row.cgst || 0),
+    sgstTotal: Number(row.sgst || 0),
+    igstTotal: Number(row.igst || 0),
+    roundOff: Number(row.rounding_adjustment || 0),
+    grandTotal: Number(row.grand_total),
+    paymentStatus: row.payment_status,
+    dueDate: new Date(new Date(row.created_at).getTime() + 15 * 86400000).toISOString().split('T')[0],
+    isOfflineCreated: Boolean(row.is_offline_created),
+    syncStatus: (row.sync_status as any) || 'SYNCED',
+    createdAt: row.created_at,
+    items: (row.sale_items || []).map((item: any) => ({
+      product: {
+        id: item.product_id,
+        itemType: item.item_type === 'SERVICE' ? 'SERVICE' : 'PRODUCT',
+        sku: item.sku,
+        barcode: '',
+        hsn: item.hsn,
+        sacCode: item.sac_code || undefined,
+        name: item.product_name,
+        categoryId: '',
+        categoryName: '',
+        unit: item.item_type === 'SERVICE' ? 'SERVICE' : ('PCS' as const),
+        costPrice: 0,
+        sellingPrice: Number(item.unit_price),
+        gstRate: Number(item.gst_rate),
+        currentStock: 0,
+        minStockAlert: 10,
+        trackInventory: item.item_type !== 'SERVICE',
+        isActive: true,
+        updatedAt: row.created_at,
+      },
+      quantity: Number(item.quantity),
+      unitPrice: Number(item.unit_price),
+      discountPercent: 0,
+      discountAmount: Number(item.discount || 0),
+      taxableAmount: Number(item.taxable_amount || 0),
+      cgstAmount: Number(item.cgst || 0),
+      sgstAmount: Number(item.sgst || 0),
+      igstAmount: Number(item.igst || 0),
+      total: Number(item.total),
+    })),
+    payments: (row.payments || []).map((pay: any) => ({
+      id: pay.id,
+      saleId: row.id,
+      method: pay.method,
+      amount: Number(pay.amount),
+      utrOrRef: pay.utr_or_ref,
+      gatewayStatus: (pay.gateway_status as any) || 'VERIFIED',
+      timestamp: pay.timestamp,
+    })),
+  };
+}
+
+function mapDbQuotationRow(row: any): Quotation {
+  return {
+    id: row.id,
+    organizationId: row.organization_id,
+    branchId: row.branch_id,
+    quoteNumber: row.quote_number,
+    quoteType: (row.quote_type as any) || 'ONE_TIME',
+    customerId: row.customer_id || 'cust_001',
+    customerName: row.customer_name,
+    companyName: row.company_name || undefined,
+    customerEmail: row.customer_email || undefined,
+    customerPhone: row.customer_phone || undefined,
+    customerGstin: row.customer_gstin || undefined,
+    billingAddress: row.billing_address || undefined,
+    shippingAddress: row.shipping_address || undefined,
+    date: row.date || (row.created_at || new Date().toISOString()).split('T')[0],
+    expiryDate: (row.valid_until || new Date().toISOString()).split('T')[0],
+    referenceNumber: row.reference_number || undefined,
+    salesperson: row.salesperson || undefined,
+    projectName: row.project_name || undefined,
+    subject: row.subject || undefined,
+    items: Array.isArray(row.items) ? row.items : [],
+    subtotal: Number(row.subtotal || 0),
+    discountTotal: Number(row.discount_total || 0),
+    adjustment: Number(row.adjustment || 0),
+    taxableTotal: Number(row.taxable_total ?? row.subtotal ?? 0),
+    cgstTotal: Number(row.cgst_total ?? Number(row.tax_amount || 0) / 2),
+    sgstTotal: Number(row.sgst_total ?? Number(row.tax_amount || 0) / 2),
+    igstTotal: Number(row.igst_total || 0),
+    roundOff: Number(row.round_off || 0),
+    grandTotal: Number(row.grand_total || 0),
+    status: (row.status as any) || 'DRAFT',
+    notes: row.notes || undefined,
+    termsAndConditions: row.terms_and_conditions || undefined,
+    emailRecipients: Array.isArray(row.email_recipients) ? row.email_recipients : [],
+    pdfTemplate: row.pdf_template || undefined,
+    linkedInvoiceId: row.linked_invoice_id || undefined,
+    linkedInvoiceNumber: row.linked_invoice_number || undefined,
+    customFields: row.custom_fields || undefined,
+    activities: Array.isArray(row.activities) ? row.activities : [],
+    createdAt: row.created_at || new Date().toISOString(),
+    updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
+  };
+}
+
+export async function pushSaleToSupabase(
+  sale: Sale,
+  idempotencyKey: string
+): Promise<{ success: boolean; error?: string; fromCloud?: boolean }> {
+  const supabase = getSupabase();
+  if (!supabase) {
+    return { success: true, fromCloud: false };
+  }
+
+  try {
+    const { error } = await supabase.rpc('process_sale_atomic', {
+      p_sale_json: {
+        id: sale.id,
+        idempotencyKey,
+        invoiceNumber: sale.invoiceNumber,
+        receiptNumber: sale.receiptNumber,
+        organizationId: sale.organizationId,
+        branchId: sale.branchId,
+        cashierId: sale.cashierId,
+        cashierName: sale.cashierName,
+        terminalCode: (sale as any).terminalCode || 'TERM-01',
+        customerId: sale.customerId,
+        customerName: sale.customerName,
+        customerPhone: sale.customerPhone,
+        customerGstin: sale.customerGstin,
+        subtotal: sale.subtotal,
+        totalDiscount: sale.discountTotal,
+        couponCode: (sale as any).couponCode,
+        cgst: sale.cgstTotal,
+        sgst: sale.sgstTotal,
+        igst: sale.igstTotal,
+        totalTax: sale.cgstTotal + sale.sgstTotal + sale.igstTotal,
+        roundingAdjustment: sale.roundOff,
+        grandTotal: sale.grandTotal,
+        amountPaid: sale.payments.reduce((sum, p) => sum + p.amount, 0),
+        changeReturned: sale.payments[0]?.changeReturned || 0,
+        paymentStatus: sale.paymentStatus,
+        primaryPaymentMethod: sale.payments[0]?.method || 'CASH',
+        isOfflineCreated: sale.isOfflineCreated,
+      },
+      p_items_json: sale.items.map((item, idx) => ({
+        id: `${sale.id}_item_${idx}`,
+        productId: item.product.id,
+        sku: item.product.sku,
+        productName: item.product.name,
+        itemType: item.product.itemType || 'PRODUCT',
+        hsn: item.product.hsn || '',
+        sacCode: item.product.sacCode || null,
+        trackInventory: item.product.itemType === 'SERVICE' ? false : item.product.trackInventory !== false,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        discount: item.discountAmount,
+        taxableAmount: item.taxableAmount,
+        gstRate: item.product.gstRate,
+        cgst: item.cgstAmount,
+        sgst: item.sgstAmount,
+        igst: item.igstAmount,
+        total: item.total,
+      })),
+      p_payments_json: sale.payments,
+    });
+
+    if (error) {
+      console.warn('Supabase sale push failed:', error.message);
+      return { success: false, error: error.message };
+    }
+
+    invalidateTenantCache(sale.organizationId, 'sales');
+    invalidateTenantCache(sale.organizationId, 'sales_paginated');
+    invalidateTenantCache(sale.organizationId, 'products');
+    invalidateTenantCache(sale.organizationId, 'customers');
+    return { success: true, fromCloud: true };
+  } catch (err: any) {
+    console.warn('Network exception while contacting Supabase:', err.message);
+    return { success: false, error: err.message || 'Network error' };
+  }
+}
+
+export async function pushRefundToSupabase(refund: RefundRecord): Promise<{ success: boolean; error?: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { success: false, error: 'Supabase unconfigured' };
+
+  try {
+    const { error } = await supabase.rpc('process_refund_atomic', {
+      p_refund_json: {
+        id: refund.id,
+        saleId: refund.saleId,
+        receiptNumber: refund.receiptNumber,
+        refundAmount: refund.refundAmount,
+        items: refund.items,
+        reason: refund.reason,
+        approvedBy: refund.approvedBy,
+        refundMethod: refund.refundMethod,
+      },
+    });
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+    invalidateTenantCache(undefined, 'sales');
+    invalidateTenantCache(undefined, 'sales_paginated');
+    invalidateTenantCache(undefined, 'products');
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Refund sync error' };
+  }
+}
+
+export async function fetchSalesFromSupabase(
+  organizationId?: string,
+  options?: { forceRefresh?: boolean; signal?: AbortSignal }
+): Promise<Sale[] | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  return cachedTenantQuery({
+    namespace: 'sales',
+    organizationId,
+    key: 'recent_100',
+    forceRefresh: options?.forceRefresh,
+    signal: options?.signal,
+    fetcher: async () => {
+      try {
+        let q = supabase
+          .from('sales')
+          .select(SELECT_COLUMNS.sales)
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (organizationId) q = q.eq('organization_id', organizationId);
+        const { data: salesData, error: salesError } = await q;
+
+        if (salesError || !salesData) return null;
+
+        return salesData.map(mapDbSaleRow);
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
+export async function fetchSalesPaginated(
+  options: PaginatedQueryOptions = {}
+): Promise<PaginatedResult<Sale> | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const { page, pageSize, from, to } = buildPaginationRange(options.page, options.pageSize);
+  const key = `p=${page}&s=${pageSize}&st=${options.status || 'ALL'}&q=${options.search || ''}`;
+
+  return cachedTenantQuery({
+    namespace: 'sales_paginated',
+    organizationId: options.organizationId,
+    branchId: options.branchId,
+    key,
+    forceRefresh: options.forceRefresh,
+    signal: options.signal,
+    fetcher: async () => {
+      try {
+        let q = supabase.from('sales').select(SELECT_COLUMNS.sales, { count: 'exact' });
+        if (options.organizationId) q = q.eq('organization_id', options.organizationId);
+        if (options.branchId && options.branchId !== 'ALL') q = q.eq('branch_id', options.branchId);
+        if (options.status && options.status !== 'ALL') q = q.eq('payment_status', options.status);
+        if (options.search?.trim()) {
+          const safe = options.search.trim().replace(/[,%()]/g, ' ').trim();
+          if (safe) {
+            q = q.or(`invoice_number.ilike.%${safe}%,receipt_number.ilike.%${safe}%,customer_name.ilike.%${safe}%`);
+          }
+        }
+        const { data, error, count } = await q.order('created_at', { ascending: false }).range(from, to);
+        if (error || !data) return null;
+        const items = data.map(mapDbSaleRow);
+        const totalCount = typeof count === 'number' ? count : items.length;
+        return {
+          items,
+          totalCount,
+          page,
+          pageSize,
+          hasMore: from + items.length < totalCount,
+        };
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
+export async function fetchQuotationsFromSupabase(
+  organizationId?: string,
+  options?: { forceRefresh?: boolean; signal?: AbortSignal }
+): Promise<Quotation[] | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+
+  return cachedTenantQuery({
+    namespace: 'quotations',
+    organizationId,
+    key: 'all',
+    forceRefresh: options?.forceRefresh,
+    signal: options?.signal,
+    fetcher: async () => {
+      try {
+        let q = supabase
+          .from('quotations')
+          .select(SELECT_COLUMNS.quotations)
+          .is('deleted_at', null)
+          .order('created_at', { ascending: false })
+          .limit(250);
+        if (organizationId) q = q.eq('organization_id', organizationId);
+        const { data, error } = await q;
+
+        if (error || !data) return null;
+
+        return data.filter((row: any) => !row.deleted_at).map(mapDbQuotationRow);
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
+export async function fetchQuotationsPaginated(
+  options: PaginatedQueryOptions = {}
+): Promise<PaginatedResult<Quotation> | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const { page, pageSize, from, to } = buildPaginationRange(options.page, options.pageSize);
+  const key = `p=${page}&s=${pageSize}&st=${options.status || 'ALL'}&q=${options.search || ''}`;
+
+  return cachedTenantQuery({
+    namespace: 'quotations_paginated',
+    organizationId: options.organizationId,
+    branchId: options.branchId,
+    key,
+    forceRefresh: options.forceRefresh,
+    signal: options.signal,
+    fetcher: async () => {
+      try {
+        let q = supabase
+          .from('quotations')
+          .select(SELECT_COLUMNS.quotations, { count: 'exact' })
+          .is('deleted_at', null);
+        if (options.organizationId) q = q.eq('organization_id', options.organizationId);
+        if (options.status && options.status !== 'ALL') q = q.eq('status', options.status);
+        if (options.search?.trim()) {
+          const safe = options.search.trim().replace(/[,%()]/g, ' ').trim();
+          if (safe) q = q.or(`quote_number.ilike.%${safe}%,customer_name.ilike.%${safe}%`);
+        }
+        const { data, error, count } = await q.order('created_at', { ascending: false }).range(from, to);
+        if (error || !data) return null;
+        const items = data.map(mapDbQuotationRow);
+        const totalCount = typeof count === 'number' ? count : items.length;
+        return {
+          items,
+          totalCount,
+          page,
+          pageSize,
+          hasMore: from + items.length < totalCount,
+        };
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
+export async function saveQuotationToSupabase(
+  quote: Quotation,
+  organizationId?: string,
+  branchId?: string
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { success: false, error: 'Supabase unconfigured' };
+  const resolvedOrgId = (quote.organizationId || organizationId || '').trim();
+  const resolvedBranchId = (quote.branchId || branchId || '').trim();
+  if (!resolvedOrgId || !resolvedBranchId) {
+    return { success: false, error: 'Active organization and branch context are required to save quotations.' };
+  }
+
+  try {
+    const corePayload: Record<string, any> = {
+      id: quote.id,
+      quote_number: quote.quoteNumber,
+      organization_id: resolvedOrgId,
+      branch_id: resolvedBranchId,
+      customer_id: quote.customerId || null,
+      customer_name: quote.customerName,
+      company_name: quote.companyName || null,
+      valid_until: quote.expiryDate,
+      subtotal: quote.subtotal,
+      tax_amount: (quote.cgstTotal || 0) + (quote.sgstTotal || 0) + (quote.igstTotal || 0),
+      grand_total: quote.grandTotal,
+      status: quote.status,
+      notes: quote.notes || null,
+      created_at: quote.createdAt || new Date().toISOString(),
+    };
+
+    const fullPayload: Record<string, any> = {
+      ...corePayload,
+      quote_type: quote.quoteType || 'ONE_TIME',
+      customer_email: quote.customerEmail || null,
+      customer_phone: quote.customerPhone || null,
+      customer_gstin: quote.customerGstin || null,
+      billing_address: quote.billingAddress || null,
+      shipping_address: quote.shippingAddress || null,
+      date: quote.date || (quote.createdAt || new Date().toISOString()).slice(0, 10),
+      reference_number: quote.referenceNumber || null,
+      salesperson: quote.salesperson || null,
+      project_name: quote.projectName || null,
+      subject: quote.subject || null,
+      items: quote.items || [],
+      discount_total: Number(quote.discountTotal || 0),
+      adjustment: Number(quote.adjustment || 0),
+      taxable_total: Number(quote.taxableTotal || quote.subtotal || 0),
+      cgst_total: Number(quote.cgstTotal || 0),
+      sgst_total: Number(quote.sgstTotal || 0),
+      igst_total: Number(quote.igstTotal || 0),
+      round_off: Number(quote.roundOff || 0),
+      terms_and_conditions: quote.termsAndConditions || null,
+      email_recipients: quote.emailRecipients || [],
+      pdf_template: quote.pdfTemplate || null,
+      linked_invoice_id: quote.linkedInvoiceId || null,
+      linked_invoice_number: quote.linkedInvoiceNumber || null,
+      custom_fields: quote.customFields || {},
+      activities: quote.activities || [],
+      updated_at: quote.updatedAt || new Date().toISOString(),
+    };
+
+    const { error } = await supabase.from('quotations').upsert(fullPayload, { onConflict: 'id' });
+    if (error && (error.message?.includes('items') || error.message?.includes('quote_type') || error.message?.includes('column'))) {
+      const { error: fallbackErr } = await supabase.from('quotations').upsert(corePayload, { onConflict: 'id' });
+      if (fallbackErr) return { success: false, error: fallbackErr.message };
+      invalidateTenantCache(resolvedOrgId, 'quotations');
+      invalidateTenantCache(resolvedOrgId, 'quotations_paginated');
+      return { success: true };
+    }
+    if (error) return { success: false, error: error.message };
+    invalidateTenantCache(resolvedOrgId, 'quotations');
+    invalidateTenantCache(resolvedOrgId, 'quotations_paginated');
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function deleteQuotationFromSupabase(
+  id: string,
+  organizationId?: string
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { success: false, error: 'Supabase unconfigured' };
+
+  try {
+    const now = new Date().toISOString();
+    const { error } = await supabase
+      .from('quotations')
+      .update({ deleted_at: now, updated_at: now })
+      .eq('id', id);
+
+    if (error && error.message?.toLowerCase().includes('deleted_at')) {
+      const { error: delErr } = await supabase.from('quotations').delete().eq('id', id);
+      if (delErr) return { success: false, error: delErr.message };
+      invalidateTenantCache(organizationId, 'quotations');
+      invalidateTenantCache(organizationId, 'quotations_paginated');
+      return { success: true };
+    }
+    if (error) return { success: false, error: error.message };
+    invalidateTenantCache(organizationId, 'quotations');
+    invalidateTenantCache(organizationId, 'quotations_paginated');
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message };
+  }
+}
+
+export async function fetchCreditNotesFromSupabase(
+  organizationId: string,
+  options?: { forceRefresh?: boolean; signal?: AbortSignal }
+): Promise<CreditNote[] | null> {
+  const supabase = getSupabase();
+  if (!supabase || !organizationId || isTableMarkedUnavailable('credit_notes')) return null;
+
+  return cachedTenantQuery({
+    namespace: 'credit_notes',
+    organizationId,
+    key: 'all',
+    forceRefresh: options?.forceRefresh,
+    signal: options?.signal,
+    fetcher: async () => {
+      try {
+        const { data, error } = await supabase
+          .from('credit_notes')
+          .select(SELECT_COLUMNS.creditNotes)
+          .eq('organization_id', organizationId)
+          .order('created_at', { ascending: false })
+          .limit(200);
+
+        if (error) {
+          handleSchemaTableError('credit_notes', error);
+          return null;
+        }
+        if (!data) return null;
+
+        return data.map((row: any) => ({
+          id: row.id,
+          creditNoteNumber: row.credit_note_number,
+          organizationId: row.organization_id,
+          branchId: row.branch_id || 'ALL',
+          customerId: row.customer_id,
+          customerName: row.customer_name,
+          customerGstin: row.customer_gstin,
+          invoiceId: row.invoice_id,
+          invoiceNumber: row.invoice_number,
+          subtotal: Number(row.subtotal || 0),
+          taxableTotal: Number(row.taxable_total || 0),
+          cgstTotal: Number(row.cgst_total || 0),
+          sgstTotal: Number(row.sgst_total || 0),
+          igstTotal: Number(row.igst_total || 0),
+          totalTax: Number(row.total_tax || 0),
+          totalCreditAmount: Number(row.total_credit_amount || 0),
+          allocatedAmount: Number(row.allocated_amount || 0),
+          remainingAmount: Number(row.remaining_amount || 0),
+          reason: row.reason,
+          notes: row.notes,
+          status: row.status,
+          restockInventory: Boolean(row.restock_inventory),
+          items: (row.credit_note_items || []).map((i: any) => ({
+            id: i.id,
+            productId: i.product_id,
+            productName: i.product_name,
+            quantity: Number(i.quantity),
+            unitPrice: Number(i.unit_price),
+            taxableAmount: Number(i.taxable_amount),
+            taxRate: Number(i.tax_rate),
+            cgstRate: Number(i.cgst_rate || 0),
+            cgstAmount: Number(i.cgst_amount || 0),
+            sgstRate: Number(i.sgst_rate || 0),
+            sgstAmount: Number(i.sgst_amount || 0),
+            igstRate: Number(i.igst_rate || 0),
+            igstAmount: Number(i.igst_amount || 0),
+            total: Number(i.total),
+          })),
+          createdBy: row.created_by,
+          createdByName: row.created_by_name,
+          approvedBy: row.approved_by,
+          approvedByName: row.approved_by_name,
+          approvedAt: row.approved_at,
+          issuedBy: row.issued_by,
+          issuedByName: row.issued_by_name,
+          issueDate: row.issue_date,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        }));
+      } catch {
+        return null;
+      }
+    },
+  });
+}
+
+export async function saveCreditNoteToSupabase(cn: CreditNote): Promise<{ success: boolean; error?: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { success: false, error: 'Supabase unconfigured' };
+  if (isTableMarkedUnavailable('credit_notes')) {
+    return { success: false, error: 'Supabase credit_notes schema migration pending' };
+  }
+  try {
+    const { error } = await supabase.from('credit_notes').upsert({
+      id: cn.id,
+      credit_note_number: cn.creditNoteNumber,
+      organization_id: cn.organizationId,
+      branch_id: sanitizeBranchIdForDb(cn.branchId),
+      customer_id: cn.customerId,
+      customer_name: cn.customerName,
+      customer_gstin: cn.customerGstin || null,
+      invoice_id: cn.originalSaleId || cn.invoiceId || null,
+      invoice_number: cn.originalInvoiceNumber || cn.invoiceNumber || null,
+      subtotal: Number(cn.subtotal || 0),
+      taxable_total: Number(cn.taxableTotal || 0),
+      cgst_total: Number(cn.cgstTotal || 0),
+      sgst_total: Number(cn.sgstTotal || 0),
+      igst_total: Number(cn.igstTotal || 0),
+      total_tax: Number(cn.totalTax || 0),
+      total_credit_amount: Number(cn.totalCreditAmount ?? cn.creditAmount ?? 0),
+      allocated_amount: Number(cn.allocatedAmount || 0),
+      remaining_amount: Number(cn.remainingAmount || 0),
+      reason: cn.reason,
+      notes: cn.notes || null,
+      status: cn.status === 'PENDING_APPROVAL' ? 'DRAFT' : cn.status,
+      restock_inventory: cn.restockInventory !== false,
+      created_by: cn.createdBy,
+      created_by_name: cn.createdByName || null,
+      approved_by: cn.approvedBy || null,
+      approved_by_name: cn.approvedByName || null,
+      approved_at: cn.approvedAt || null,
+      issued_by: cn.issuedBy || null,
+      issued_by_name: cn.issuedByName || null,
+      issue_date: cn.issueDate || cn.date || null,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      handleSchemaTableError('credit_notes', error);
+      return { success: false, error: error.message };
+    }
+
+    if (Array.isArray(cn.items) && cn.items.length > 0) {
+      await supabase.from('credit_note_items').delete().eq('credit_note_id', cn.id);
+      const { error: itemsErr } = await supabase.from('credit_note_items').insert(
+        cn.items.map((i, idx) => ({
+          id: i.id || `${cn.id}_cni_${idx + 1}`,
+          credit_note_id: cn.id,
+          product_id: i.productId,
+          product_name: i.productName,
+          quantity: Number(i.returnedQuantity ?? i.quantity ?? 1),
+          unit_price: Number(i.unitPrice || 0),
+          taxable_amount: Number(i.taxableAmount || 0),
+          tax_rate: Number(i.gstRate ?? i.taxRate ?? 0),
+          cgst_rate: Number(i.cgstRate || 0),
+          cgst_amount: Number(i.cgstAmount || 0),
+          sgst_rate: Number(i.sgstRate || 0),
+          sgst_amount: Number(i.sgstAmount || 0),
+          igst_rate: Number(i.igstRate || 0),
+          igst_amount: Number(i.igstAmount || 0),
+          total: Number(i.total || 0),
+        }))
+      );
+      if (itemsErr) return { success: false, error: itemsErr.message };
+    }
+    invalidateTenantCache(cn.organizationId, 'credit_notes');
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Failed to save credit note' };
+  }
+}
+
+export async function pushSyncOutboxBatch(
+  deviceId: string,
+  items: SyncOutboxItem[]
+): Promise<{ processedIds: string[]; errors: Array<{ id: string; error: string }> }> {
+  try {
+    const { session } = await getSupabaseSession();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (session?.access_token) {
+      headers['Authorization'] = `Bearer ${session.access_token}`;
+    }
+
+    const res = await fetch(resolveApiUrl('/api/sync-push'), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ deviceId, items }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const orgId = items[0]?.organizationId;
+      if (orgId) invalidateTenantCache(orgId);
+      return {
+        processedIds: Array.isArray(data.processedIds) ? data.processedIds : [],
+        errors: Array.isArray(data.conflicts) ? data.conflicts : [],
+      };
+    }
+
+    const errBody = await res.json().catch(() => ({}));
+    if (Array.isArray(errBody.conflicts) && errBody.conflicts.length > 0) {
+      return {
+        processedIds: Array.isArray(errBody.processedIds) ? errBody.processedIds : [],
+        errors: errBody.conflicts,
+      };
+    }
+    return {
+      processedIds: Array.isArray(errBody.processedIds) ? errBody.processedIds : [],
+      errors: items.map((i) => ({
+        id: i.id,
+        error: errBody?.message || errBody?.error || `Sync failed with HTTP ${res.status}`,
+      })),
+    };
+  } catch (err: any) {
+    console.warn('API sync endpoint unreachable, testing direct Supabase fallback:', err);
+  }
+
+  const supabase = getSupabase();
+  if (supabase) {
+    const processedIds: string[] = [];
+    const errors: Array<{ id: string; error: string }> = [];
+
+    for (const item of items) {
+      try {
+        const itemOrgId = (item.organizationId || (item.payload as any)?.organizationId || '').trim();
+        if (!itemOrgId) {
+          errors.push({ id: item.id, error: 'Missing organizationId on outbox item' });
+          continue;
+        }
+        const { error } = await supabase.from('sync_outbox_events').upsert({
+          id: item.id,
+          organization_id: itemOrgId,
+          branch_id: item.branchId || (item.payload as any)?.branchId || null,
+          idempotency_key: item.idempotencyKey,
+          device_id: deviceId,
+          event_type: item.eventType,
+          entity_id: item.entityId,
+          payload: item.payload,
+          status: 'SYNCED',
+          ingested_at: new Date().toISOString(),
+        }, { onConflict: 'id', ignoreDuplicates: true });
+
+        if (!error) {
+          processedIds.push(item.id);
+        } else {
+          errors.push({ id: item.id, error: error.message });
+        }
+      } catch (e: any) {
+        errors.push({ id: item.id, error: e.message });
+      }
+    }
+
+    return { processedIds, errors };
+  }
+
+  return {
+    processedIds: [],
+    errors: items.map((i) => ({ id: i.id, error: 'Database unreachable or offline' })),
+  };
+}
+
+export async function pullIncrementalUpdatesFromSupabase(since?: string): Promise<{
+  serverTimestamp: string;
+  events: any[];
+  entities: Record<string, any[]>;
+  partial?: boolean;
+  cursorAdvanceAllowed?: boolean;
+  warnings?: string[];
+} | null> {
+  try {
+    const { session } = await getSupabaseSession();
+    if (!session?.access_token) return null;
+    const url = since ? `/api/sync-pull?since=${encodeURIComponent(since)}` : '/api/sync-pull';
+    const res = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeToOrganizationRealtime(
+  organizationId: string,
+  onTableChange: (table: string, payload: any) => void
+): () => void {
+  const supabase = getSupabase();
+  if (!supabase || !organizationId) return () => {};
+
+  const tables = [
+    'products',
+    'customers',
+    'suppliers',
+    'quotations',
+    'sales',
+    'expenses',
+    'bank_accounts',
+    'bank_transactions',
+    'credit_notes',
+    'purchase_orders',
+    'supplier_bills',
+    'supplier_payments',
+    'customer_receipts',
+    'debit_notes',
+    'journal_entries',
+    'user_preferences',
+  ];
+
+  try {
+    const channel = supabase.channel(`org-sync-${organizationId}`);
+    for (const tbl of tables) {
+      channel.on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: tbl,
+          filter: `organization_id=eq.${organizationId}`,
+        },
+        (payload) => {
+          invalidateTenantCache(organizationId, tbl);
+          onTableChange(tbl, payload);
+        }
+      );
+    }
+    channel.subscribe();
+    return () => {
+      try {
+        supabase.removeChannel(channel);
+      } catch {
+        // ignore cleanup error
+      }
+    };
+  } catch {
+    return () => {};
+  }
+}

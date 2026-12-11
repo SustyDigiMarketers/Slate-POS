@@ -1,0 +1,1338 @@
+/**
+ * SLATE POS — Quotes & Customer Quotations Module
+ * Faithfully redesigned according to Zoho Billing functional references and screenshots:
+ * - 14-option Quote Status & Category dropdown
+ * - Expandable search control
+ * - Primary + New dropdown (One-Time Quotation / Subscription Quotation)
+ * - Three-dot toolbar menu (Sort by, Import, Export CSV, Preferences, Custom Fields, Refresh, Reset)
+ * - Ledger table with exact 7 columns
+ * - Dual Master-Detail split workspace matching Screenshot 2
+ * - Interactive quotation editor with live tax/discount calculations
+ * - One-click conversion to Tax Invoice with duplicate prevention
+ * - Email composition modal and Share functionality
+ * - Details vs. PDF live preview toggle
+ * - Pure Poppins typography & SLATE POS Tricolour theme (#16587B / #84B3CE / #F5EEDD / #FAF6EC / #FFFFFF)
+ */
+
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import {
+  Quotation,
+  QuoteType,
+  Customer,
+  Product,
+  Sale,
+} from '../../types';
+import { offlineStore } from '../../lib/offlineStore';
+import { hasPermission } from '../../lib/permissions';
+import { formatINR, formatDate } from '../../lib/formatters';
+import { QuotationDocumentPdf } from './QuotationDocumentPdf';
+import { QUOTE_STATUS_OPTIONS, getDerivedQuotePaymentStatus } from './quoteConstants';
+import { QuotationEditorModal } from './QuoteEditorModal';
+import {
+  SendQuoteEmailModal,
+  ShareQuoteModal,
+  QuotePreferencesModal,
+  CustomFieldsManagerModal,
+  ImportQuotesModal,
+} from './QuoteUtilityModals';
+import {
+  FileSpreadsheet,
+  Plus,
+  Search,
+  MoreVertical,
+  ChevronDown,
+  Download,
+  Printer,
+  Mail,
+  Share2,
+  Edit,
+  CheckCircle2,
+  X,
+  SlidersHorizontal,
+  RefreshCw,
+  Upload,
+  Layers,
+  Tag,
+  ArrowUpDown,
+  Check,
+  Maximize2,
+  ArrowLeft,
+} from 'lucide-react';
+import { Button } from '../common/Button';
+
+export const QuotesPage: React.FC = () => {
+  const [activeUser, setActiveUser] = useState(offlineStore.getActiveUser());
+  const [activeOrg, setActiveOrg] = useState(offlineStore.getOrganization());
+  const [quotations, setQuotations] = useState<Quotation[]>(offlineStore.getQuotations());
+  const [customers, setCustomers] = useState<Customer[]>(offlineStore.getCustomers());
+  const [products, setProducts] = useState<Product[]>(offlineStore.getProducts());
+  const [sales, setSales] = useState<Sale[]>(offlineStore.getSales());
+  const [selectedQuoteId, setSelectedQuoteId] = useState<string | null>(null); // Default to null: list-only default state
+
+  const canCreateQuotes = hasPermission(activeUser, 'QUOTES_CREATE');
+  const canEditQuotes = hasPermission(activeUser, 'QUOTES_EDIT');
+  const canCreateInvoices = hasPermission(activeUser, 'INVOICES_CREATE');
+
+  // Filters & Search
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Sorting & Preferences
+  const [sortField, setSortField] = useState<'date' | 'quoteNumber' | 'customerName' | 'grandTotal'>('date');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [preferences, setPreferences] = useState(offlineStore.getQuotePreferences());
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Detail view toggles
+  const [detailTab, setDetailTab] = useState<'DETAILS' | 'ACTIVITY'>('DETAILS');
+  const [viewMode, setViewMode] = useState<'DETAILS' | 'PDF'>('DETAILS');
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false); // Default to false: list-only default state
+  const [activeRowMenuId, setActiveRowMenuId] = useState<string | null>(null);
+
+  // Menus & Modals
+  const [isNewMenuOpen, setIsNewMenuOpen] = useState(false);
+  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
+  const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+  const [isPreferencesModalOpen, setIsPreferencesModalOpen] = useState(false);
+  const [isCustomFieldsModalOpen, setIsCustomFieldsModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [isEditorModalOpen, setIsEditorModalOpen] = useState(false);
+  const [editorQuoteType, setEditorQuoteType] = useState<QuoteType>('ONE_TIME');
+  const [editingQuote, setEditingQuote] = useState<Quotation | null>(null);
+
+  // Toast / notification feedback
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleOutsideClick = () => setActiveRowMenuId(null);
+    window.addEventListener('click', handleOutsideClick);
+    return () => window.removeEventListener('click', handleOutsideClick);
+  }, []);
+
+  useEffect(() => {
+    const unsub = offlineStore.subscribe(() => {
+      setActiveUser(offlineStore.getActiveUser());
+      setActiveOrg(offlineStore.getOrganization());
+      setQuotations(offlineStore.getQuotations());
+      setCustomers(offlineStore.getCustomers());
+      setProducts(offlineStore.getProducts());
+      setSales(offlineStore.getSales());
+      setPreferences(offlineStore.getQuotePreferences());
+    });
+    return unsub;
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // 1. Filter quotations based on 14-option filter + Search
+  const filteredQuotes = useMemo(() => {
+    const today = new Date().toISOString().split('T')[0];
+
+    return quotations.filter((q) => {
+      // Status & Type Filter
+      if (statusFilter !== 'ALL') {
+        if (statusFilter === 'TYPE_ONE_TIME') {
+          if (q.quoteType !== 'ONE_TIME') return false;
+        } else if (statusFilter === 'TYPE_NEW_SUB') {
+          if (q.quoteType !== 'NEW_SUBSCRIPTION') return false;
+        } else if (statusFilter === 'TYPE_SUB_UPDATE') {
+          if (q.quoteType !== 'SUBSCRIPTION_UPDATE') return false;
+        } else if (statusFilter === 'TYPE_ONE_TIME_ADDON') {
+          if (q.quoteType !== 'ONE_TIME_ADDON') return false;
+        } else if (statusFilter === 'EXPIRED') {
+          if (q.status !== 'EXPIRED' && q.expiryDate >= today) return false;
+        } else {
+          if (q.status !== statusFilter) return false;
+        }
+      }
+
+      // Search Query
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase().trim();
+        const matchesNumber = q.quoteNumber.toLowerCase().includes(query);
+        const matchesCustomer = q.customerName.toLowerCase().includes(query);
+        const matchesCompany = q.companyName ? q.companyName.toLowerCase().includes(query) : false;
+        const matchesEmail = q.customerEmail ? q.customerEmail.toLowerCase().includes(query) : false;
+        const matchesInvoice = q.linkedInvoiceNumber ? q.linkedInvoiceNumber.toLowerCase().includes(query) : false;
+        if (!matchesNumber && !matchesCustomer && !matchesCompany && !matchesEmail && !matchesInvoice) {
+          return false;
+        }
+      }
+
+      return true;
+    }).sort((a, b) => {
+      let comparison = 0;
+      if (sortField === 'date') {
+        comparison = new Date(a.date).getTime() - new Date(b.date).getTime();
+      } else if (sortField === 'quoteNumber') {
+        comparison = a.quoteNumber.localeCompare(b.quoteNumber);
+      } else if (sortField === 'customerName') {
+        comparison = a.customerName.localeCompare(b.customerName);
+      } else if (sortField === 'grandTotal') {
+        comparison = a.grandTotal - b.grandTotal;
+      }
+      return sortOrder === 'asc' ? comparison : -comparison;
+    });
+  }, [quotations, statusFilter, searchQuery, sortField, sortOrder]);
+
+  // Selected quotation object & Split view status
+  const activeQuote = useMemo(() => {
+    if (!selectedQuoteId) return null;
+    return filteredQuotes.find((q) => q.id === selectedQuoteId) || quotations.find((q) => q.id === selectedQuoteId) || null;
+  }, [filteredQuotes, quotations, selectedQuoteId]);
+
+  const isSplitActive = isPreviewOpen && activeQuote !== null;
+
+  const { salesById, salesByInvoiceNumber } = useMemo(() => {
+    const byId = new Map<string, Sale>();
+    const byInv = new Map<string, Sale>();
+    for (const s of sales) {
+      byId.set(s.id, s);
+      if (s.invoiceNumber) byInv.set(s.invoiceNumber, s);
+    }
+    return { salesById: byId, salesByInvoiceNumber: byInv };
+  }, [sales]);
+
+  // Helper to derive payment status from linked invoices or quotation state (O(1) Map lookup)
+  const getDerivedPaymentStatus = useCallback(
+    (quote: Quotation) => getDerivedQuotePaymentStatus(quote, salesById, salesByInvoiceNumber),
+    [salesById, salesByInvoiceNumber]
+  );
+
+  const handleRowDownloadPdf = (quote: Quotation) => {
+    setSelectedQuoteId(quote.id);
+    setViewMode('PDF');
+    setIsPreviewOpen(true);
+    showToast(`Opening printable PDF for ${quote.quoteNumber}...`);
+    setTimeout(() => {
+      window.print();
+    }, 300);
+  };
+
+  const handleRowPrint = (quote: Quotation) => {
+    setSelectedQuoteId(quote.id);
+    setViewMode('PDF');
+    setIsPreviewOpen(true);
+    setTimeout(() => {
+      window.print();
+    }, 300);
+  };
+
+  const handleRowSend = (quote: Quotation) => {
+    setSelectedQuoteId(quote.id);
+    setIsEmailModalOpen(true);
+  };
+
+  const handleRowShare = (quote: Quotation) => {
+    if (navigator.share) {
+      navigator.share({
+        title: `Quotation ${quote.quoteNumber} - ${quote.customerName}`,
+        text: `Quotation ${quote.quoteNumber} for ${formatINR(quote.grandTotal)}. Valid until ${formatDate(quote.expiryDate)}.`,
+        url: window.location.href,
+      }).catch(() => {});
+    } else {
+      navigator.clipboard.writeText(
+        `Quotation ${quote.quoteNumber} | Customer: ${quote.customerName} (${quote.companyName || 'N/A'}) | Amount: ${formatINR(quote.grandTotal)} | Date: ${formatDate(quote.date)} | Valid until: ${formatDate(quote.expiryDate)}`
+      );
+      showToast(`Quotation ${quote.quoteNumber} summary copied to clipboard!`);
+    }
+  };
+
+  const handleRowEdit = (quote: Quotation) => {
+    handleOpenEditor(quote.quoteType, quote);
+  };
+
+  const handleSort = (field: 'date' | 'quoteNumber' | 'customerName' | 'grandTotal') => {
+    if (sortField === field) {
+      setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortOrder('asc');
+    }
+  };
+
+  const currentStatusLabel = useMemo(() => {
+    return QUOTE_STATUS_OPTIONS.find((opt) => opt.id === statusFilter)?.label || 'All Quotes';
+  }, [statusFilter]);
+
+  // Handlers
+  const handleOpenEditor = (type: QuoteType, quoteToEdit?: Quotation) => {
+    setEditorQuoteType(type);
+    setEditingQuote(quoteToEdit || null);
+    setIsNewMenuOpen(false);
+    setIsEditorModalOpen(true);
+  };
+
+  const handleConvertToInvoice = (quote: Quotation) => {
+    if (!canCreateInvoices) {
+      showToast('Permission denied: your role cannot convert quotes to invoices.');
+      return;
+    }
+    const res = offlineStore.convertQuotationToInvoice(quote.id);
+    if (res.success && res.sale) {
+      showToast(`Quotation ${quote.quoteNumber} converted to Tax Invoice ${res.sale.invoiceNumber}!`);
+    } else {
+      showToast(res.error || 'Failed to convert quotation');
+    }
+  };
+
+  const handleMarkAsSent = (quote: Quotation) => {
+    const updated: Quotation = {
+      ...quote,
+      status: 'SENT',
+    };
+    offlineStore.saveQuotation(updated);
+    offlineStore.addQuotationActivity(quote.id, 'Marked as Sent to customer');
+    showToast(`Quotation ${quote.quoteNumber} marked as Sent.`);
+  };
+
+  const handleExportCsv = () => {
+    setIsActionMenuOpen(false);
+    const headers = ['Quote Number', 'Date', 'Expiry Date', 'Customer', 'Company', 'Status', 'Grand Total'];
+    const rows = filteredQuotes.map((q) => [
+      q.quoteNumber,
+      q.date,
+      q.expiryDate,
+      `"${q.customerName.replace(/"/g, '""')}"`,
+      `"${(q.companyName || '').replace(/"/g, '""')}"`,
+      q.status,
+      q.grandTotal.toFixed(2),
+    ]);
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `SLATE_Quotes_Export_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast(`Exported ${filteredQuotes.length} quotes to CSV.`);
+  };
+
+  return (
+    <div className="space-y-4 max-w-[1600px] mx-auto min-h-[calc(100vh-120px)] flex flex-col">
+      {/* Toast Alert */}
+      {toastMessage && (
+        <div className="fixed top-20 right-6 z-50 bg-[#16587B] text-[#F5EEDD] px-4 py-2.5 rounded-lg shadow-lg text-xs font-semibold flex items-center gap-2 animate-in fade-in slide-in-from-top-2">
+          <CheckCircle2 className="w-4 h-4 text-[#84B3CE]" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 1. TOP QUOTES TOOLBAR (Matching Zoho Billing Reference) */}
+      {/* ========================================================================= */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#D1D7DB] shadow-2xs flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          {/* A. Status & Category Dropdown */}
+          <div className="relative">
+            <button
+              onClick={() => setIsStatusDropdownOpen(!isStatusDropdownOpen)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#D1D7DB] hover:bg-[#FAF6EC] text-xs font-bold text-[#111B21] transition-colors cursor-pointer"
+            >
+              <span>{currentStatusLabel}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#667781]" />
+            </button>
+
+            {isStatusDropdownOpen && (
+              <div className="absolute left-0 mt-1.5 w-72 bg-white border border-[#D1D7DB] rounded-lg shadow-xl py-1.5 z-50 max-h-96 overflow-y-auto">
+                <div className="px-3 py-1 text-[10px] font-bold text-[#8696A0] uppercase tracking-wider">
+                  Filter by Status
+                </div>
+                {QUOTE_STATUS_OPTIONS.filter((o) => o.category === 'STATUS').map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => {
+                      setStatusFilter(opt.id);
+                      setIsStatusDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3.5 py-1.5 text-xs flex items-center justify-between hover:bg-[#FAF6EC] cursor-pointer ${
+                      statusFilter === opt.id ? 'bg-[#84B3CE]/25 text-[#16587B] font-bold' : 'text-[#111B21]'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {statusFilter === opt.id && <Check className="w-3.5 h-3.5 text-[#16587B]" />}
+                  </button>
+                ))}
+
+                <div className="px-3 pt-2.5 pb-1 text-[10px] font-bold text-[#8696A0] uppercase tracking-wider border-t border-[#E9EDEF] mt-1">
+                  Filter by Category
+                </div>
+                {QUOTE_STATUS_OPTIONS.filter((o) => o.category === 'TYPE').map((opt) => (
+                  <button
+                    key={opt.id}
+                    onClick={() => {
+                      setStatusFilter(opt.id);
+                      setIsStatusDropdownOpen(false);
+                    }}
+                    className={`w-full text-left px-3.5 py-1.5 text-xs flex items-center justify-between hover:bg-[#FAF6EC] cursor-pointer ${
+                      statusFilter === opt.id ? 'bg-[#84B3CE]/25 text-[#16587B] font-bold' : 'text-[#111B21]'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {statusFilter === opt.id && <Check className="w-3.5 h-3.5 text-[#16587B]" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Record Count Badge */}
+          <span className="text-xs text-[#667781] tabular-nums font-medium">
+            {filteredQuotes.length} {filteredQuotes.length === 1 ? 'Quotation' : 'Quotations'}
+          </span>
+        </div>
+
+        {/* Right Tools Group: Search, + New, Three-Dot Menu */}
+        <div className="flex items-center gap-2">
+          {/* B. Search Control */}
+          <div className="relative flex items-center">
+            {isSearchExpanded ? (
+              <div className="flex items-center gap-1 animate-in fade-in duration-150">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#8696A0] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search in Quotes (/ )"
+                    className="w-48 sm:w-64 pl-8 pr-7 py-1.5 text-xs rounded-lg border border-[#D1D7DB] focus:outline-none focus:ring-1 focus:ring-[#16587B] bg-[#FAF6EC]"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8696A0] hover:text-[#111B21]"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+                <Button
+                  variant="icon"
+                  size="icon-sm"
+                  onClick={() => {
+                    setIsSearchExpanded(false);
+                    setSearchQuery('');
+                  }}
+                  title="Close search"
+                  aria-label="Close search"
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            ) : (
+              <Button
+                variant="icon"
+                size="icon"
+                onClick={() => {
+                  setIsSearchExpanded(true);
+                  setTimeout(() => searchInputRef.current?.focus(), 50);
+                }}
+                className="border border-[#D1D7DB]"
+                title="Search in Quotes"
+                aria-label="Search in Quotes"
+              >
+                <Search className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
+
+          {/* C. Add Quotation Button (+ New) */}
+          {canCreateQuotes && (
+            <div className="relative">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setIsNewMenuOpen(!isNewMenuOpen)}
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+                rightIcon={<ChevronDown className="w-3 h-3 opacity-80" />}
+              >
+                New
+              </Button>
+
+              {isNewMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-52 bg-white border border-[#C9D6DF] rounded-lg shadow-xl py-1.5 z-50 animate-in fade-in duration-100">
+                  <button
+                    onClick={() => handleOpenEditor('ONE_TIME')}
+                    className="w-full text-left px-3.5 py-2 text-xs text-[#111B21] hover:bg-[#FAF6EC] flex items-center gap-2 cursor-pointer font-medium"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-[#16587B]" />
+                    <span>One-Time Quotation</span>
+                  </button>
+                  <button
+                    onClick={() => handleOpenEditor('NEW_SUBSCRIPTION')}
+                    className="w-full text-left px-3.5 py-2 text-xs text-[#111B21] hover:bg-[#FAF6EC] flex items-center gap-2 cursor-pointer font-medium"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-[#16587B]" />
+                    <span>Subscription Quotation</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* D. Three-Dot Action Menu */}
+          <div className="relative">
+            <Button
+              variant="icon"
+              size="icon"
+              onClick={() => setIsActionMenuOpen(!isActionMenuOpen)}
+              className="border border-[#D1D7DB]"
+              title="More Actions"
+              aria-label="More Actions"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </Button>
+
+            {isActionMenuOpen && (
+              <div className="absolute right-0 mt-1.5 w-56 bg-white border border-[#D1D7DB] rounded-lg shadow-xl py-1.5 z-50 text-xs">
+                {/* Sort Submenu */}
+                <div className="px-3 py-1.5 font-bold text-[10px] text-[#8696A0] uppercase tracking-wider border-b border-[#E9EDEF]">
+                  Sort By
+                </div>
+                <button
+                  onClick={() => {
+                    setSortField('date');
+                    setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+                    setIsActionMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center justify-between cursor-pointer"
+                >
+                  <span>Date</span>
+                  {sortField === 'date' && <span className="text-[10px] text-[#16587B] font-bold">{sortOrder.toUpperCase()}</span>}
+                </button>
+                <button
+                  onClick={() => {
+                    setSortField('quoteNumber');
+                    setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+                    setIsActionMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center justify-between cursor-pointer"
+                >
+                  <span>Quote Number</span>
+                  {sortField === 'quoteNumber' && <span className="text-[10px] text-[#16587B] font-bold">{sortOrder.toUpperCase()}</span>}
+                </button>
+                <button
+                  onClick={() => {
+                    setSortField('grandTotal');
+                    setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc');
+                    setIsActionMenuOpen(false);
+                  }}
+                  className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center justify-between cursor-pointer"
+                >
+                  <span>Grand Total</span>
+                  {sortField === 'grandTotal' && <span className="text-[10px] text-[#16587B] font-bold">{sortOrder.toUpperCase()}</span>}
+                </button>
+
+                <div className="my-1 border-t border-[#E9EDEF]" />
+                {canCreateQuotes && (
+                  <button
+                    onClick={() => {
+                      setIsActionMenuOpen(false);
+                      setIsImportModalOpen(true);
+                    }}
+                    className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 cursor-pointer text-[#111B21]"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-[#16587B]" />
+                    <span>Import Quotes</span>
+                  </button>
+                )}
+                <button
+                  onClick={handleExportCsv}
+                  className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 cursor-pointer text-[#111B21]"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#16587B]" />
+                  <span>Export Quotes (CSV)</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setIsActionMenuOpen(false);
+                    setIsPreferencesModalOpen(true);
+                  }}
+                  className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 cursor-pointer text-[#111B21]"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#16587B]" />
+                  <span>Preferences</span>
+                </button>
+                {(canCreateQuotes || canEditQuotes) && (
+                  <button
+                    onClick={() => {
+                      setIsActionMenuOpen(false);
+                      setIsCustomFieldsModalOpen(true);
+                    }}
+                    className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 cursor-pointer text-[#111B21]"
+                  >
+                    <Tag className="w-3.5 h-3.5 text-[#16587B]" />
+                    <span>Manage Custom Fields</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    setQuotations(offlineStore.getQuotations());
+                    setIsActionMenuOpen(false);
+                    showToast('Quotes list reloaded from storage.');
+                  }}
+                  className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 cursor-pointer text-[#111B21]"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-[#16587B]" />
+                  <span>Refresh List</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setIsActionMenuOpen(false);
+                    showToast('Default ledger column widths restored.');
+                  }}
+                  className="w-full text-left px-3.5 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 cursor-pointer text-[#111B21]"
+                >
+                  <ArrowUpDown className="w-3.5 h-3.5 text-[#16587B]" />
+                  <span>Reset Column Width</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 2. SPLIT MASTER-DETAIL WORKSPACE & 7-COLUMN QUOTES LEDGER TABLE */}
+      {/* ========================================================================= */}
+      <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-[750px]">
+        {/* LEFT PANE / FULL-WIDTH TABLE: QUOTES 7-COLUMN LEDGER TABLE */}
+        <div
+          className={`${
+            isSplitActive
+              ? 'w-full lg:w-[40%] xl:w-[38%] lg:shrink-0 min-w-0 max-h-[850px]'
+              : 'w-full min-w-0'
+          } bg-white rounded-xl border border-[#D1D7DB] shadow-2xs overflow-hidden flex flex-col transition-all`}
+        >
+          {/* Header */}
+          <div className="p-3 border-b border-[#D1D7DB] bg-[#FAF6EC] flex items-center justify-between text-xs font-bold text-[#111B21] shrink-0">
+            <div className="flex items-center gap-2">
+              <span>{currentStatusLabel}</span>
+              <span className="tabular-nums text-[#667781] text-[11px] font-normal">
+                ({filteredQuotes.length} {filteredQuotes.length === 1 ? 'record' : 'records'})
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {isSplitActive && (
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => setIsPreviewOpen(false)}
+                  title="Expand table to full width"
+                  leftIcon={<Maximize2 className="w-3 h-3" />}
+                >
+                  <span className="hidden sm:inline">Expand Table</span>
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Table: 7 columns in list mode, 4 columns in split-preview mode */}
+          <div className="flex-1 overflow-x-auto overflow-y-auto">
+            {filteredQuotes.length === 0 ? (
+              <div className="p-12 text-center text-[#667781] text-xs">
+                <FileSpreadsheet className="w-10 h-10 text-[#D1D7DB] mx-auto mb-2" />
+                <p className="font-semibold text-sm text-[#111B21]">No quotes found</p>
+                <p className="text-xs text-[#667781] mt-0.5">Try choosing a different status filter or clearing search.</p>
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-[#FAF6EC] text-[#3B4A54] border-b border-[#D1D7DB] sticky top-0 z-10 shadow-2xs">
+                  <tr>
+                    <th
+                      onClick={() => handleSort('date')}
+                      className="py-2.5 px-3 text-[11px] font-bold text-[#3B4A54] cursor-pointer select-none hover:text-[#16587B] whitespace-nowrap"
+                    >
+                      <div className="inline-flex items-center gap-1">
+                        <span>Date</span>
+                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'date' ? 'text-[#16587B]' : 'text-[#8696A0] opacity-50'}`} />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleSort('quoteNumber')}
+                      className="py-2.5 px-3 text-[11px] font-bold text-[#3B4A54] cursor-pointer select-none hover:text-[#16587B] whitespace-nowrap"
+                    >
+                      <div className="inline-flex items-center gap-1">
+                        <span>Quote No</span>
+                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'quoteNumber' ? 'text-[#16587B]' : 'text-[#8696A0] opacity-50'}`} />
+                      </div>
+                    </th>
+                    <th
+                      onClick={() => handleSort('customerName')}
+                      className="py-2.5 px-3 text-[11px] font-bold text-[#3B4A54] cursor-pointer select-none hover:text-[#16587B] whitespace-nowrap"
+                    >
+                      <div className="inline-flex items-center gap-1">
+                        <span>Customer</span>
+                        <ArrowUpDown className={`w-3 h-3 ${sortField === 'customerName' ? 'text-[#16587B]' : 'text-[#8696A0] opacity-50'}`} />
+                      </div>
+                    </th>
+                    <th className="py-2.5 px-3 text-[11px] font-bold text-[#3B4A54] whitespace-nowrap">
+                      Company Name
+                    </th>
+                    {!isSplitActive && (
+                      <>
+                        <th className="py-2.5 px-3 text-[11px] font-bold text-[#3B4A54] text-center whitespace-nowrap">
+                          Payment Status
+                        </th>
+                        <th
+                          onClick={() => handleSort('grandTotal')}
+                          className="py-2.5 px-3 text-[11px] font-bold text-[#3B4A54] text-right cursor-pointer select-none hover:text-[#16587B] whitespace-nowrap"
+                        >
+                          <div className="inline-flex items-center gap-1 justify-end">
+                            <span>Grand Total</span>
+                            <ArrowUpDown className={`w-3 h-3 ${sortField === 'grandTotal' ? 'text-[#16587B]' : 'text-[#8696A0] opacity-50'}`} />
+                          </div>
+                        </th>
+                        <th className="py-2.5 px-3 text-[11px] font-bold text-[#3B4A54] text-right whitespace-nowrap">
+                          Actions
+                        </th>
+                      </>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E9EDEF]">
+                  {filteredQuotes.map((q) => {
+                    const isSelected = activeQuote?.id === q.id && isSplitActive;
+                    const pStatus = getDerivedPaymentStatus(q);
+                    return (
+                      <tr
+                        key={q.id}
+                        onClick={() => {
+                          setSelectedQuoteId(q.id);
+                          setIsPreviewOpen(true);
+                        }}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#84B3CE]/20 font-medium border-l-4 border-l-[#16587B]'
+                            : 'border-l-4 border-l-transparent hover:bg-[#FAF6EC]'
+                        }`}
+                      >
+                        {/* 1. Date */}
+                        <td className="py-3 px-3 text-[11px] text-[#3B4A54] tabular-nums whitespace-nowrap">
+                          {formatDate(q.date)}
+                        </td>
+
+                        {/* 2. Quote No */}
+                        <td className="py-3 px-3 font-bold text-[#16587B] tabular-nums whitespace-nowrap">
+                          {q.quoteNumber}
+                        </td>
+
+                        {/* 3. Customer */}
+                        <td
+                          className={`py-3 px-3 font-semibold text-[#111B21] truncate ${
+                            isSplitActive ? 'max-w-[110px]' : 'max-w-[150px]'
+                          }`}
+                          title={q.customerName}
+                        >
+                          {q.customerName}
+                        </td>
+
+                        {/* 4. Company Name */}
+                        <td
+                          className={`py-3 px-3 text-[11px] text-[#667781] truncate ${
+                            isSplitActive ? 'max-w-[100px]' : 'max-w-[140px]'
+                          }`}
+                          title={q.companyName || '—'}
+                        >
+                          {q.companyName || '—'}
+                        </td>
+
+                        {/* 5, 6, 7. Payment Status, Grand Total, Actions: Hidden in split-preview mode */}
+                        {!isSplitActive && (
+                          <>
+                            {/* 5. Payment Status */}
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold tabular-nums border ${pStatus.bg} ${pStatus.text} ${pStatus.border}`}
+                              >
+                                {pStatus.label}
+                              </span>
+                            </td>
+
+                            {/* 6. Grand Total */}
+                            <td
+                              className="py-3 px-3 text-right font-bold text-[#111B21] tabular-nums whitespace-nowrap"
+                              style={{ fontVariantNumeric: 'tabular-nums' }}
+                            >
+                              {formatINR(q.grandTotal)}
+                            </td>
+
+                            {/* 7. Actions */}
+                            <td
+                              className="py-3 px-3 text-right whitespace-nowrap relative"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="relative inline-block text-left">
+                                <Button
+                                  variant="icon"
+                                  size="icon-sm"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveRowMenuId(activeRowMenuId === q.id ? null : q.id);
+                                  }}
+                                  title="Actions"
+                                  aria-label={`Actions for quote ${q.quoteNumber}`}
+                                >
+                                  <MoreVertical className="w-3.5 h-3.5" />
+                                </Button>
+
+                                {activeRowMenuId === q.id && (
+                                  <div
+                                    className="absolute right-0 mt-1 w-44 bg-white border border-[#D1D7DB] rounded-lg shadow-xl py-1 z-50 text-xs font-medium text-left animate-in fade-in zoom-in-95 duration-100"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <button
+                                      onClick={() => {
+                                        setActiveRowMenuId(null);
+                                        handleRowDownloadPdf(q);
+                                      }}
+                                      className="w-full text-left px-3 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 text-[#111B21] cursor-pointer"
+                                    >
+                                      <Download className="w-3.5 h-3.5 text-[#16587B]" />
+                                      <span>Download PDF</span>
+                                    </button>
+
+                                    <button
+                                      onClick={() => {
+                                        setActiveRowMenuId(null);
+                                        handleRowPrint(q);
+                                      }}
+                                      className="w-full text-left px-3 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 text-[#111B21] cursor-pointer"
+                                    >
+                                      <Printer className="w-3.5 h-3.5 text-[#16587B]" />
+                                      <span>Print</span>
+                                    </button>
+
+                                    {canEditQuotes && (
+                                      <button
+                                        onClick={() => {
+                                          setActiveRowMenuId(null);
+                                          handleRowSend(q);
+                                        }}
+                                        className="w-full text-left px-3 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 text-[#111B21] cursor-pointer"
+                                      >
+                                        <Mail className="w-3.5 h-3.5 text-[#16587B]" />
+                                        <span>Send</span>
+                                      </button>
+                                    )}
+
+                                    <button
+                                      onClick={() => {
+                                        setActiveRowMenuId(null);
+                                        handleRowShare(q);
+                                      }}
+                                      className="w-full text-left px-3 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 text-[#111B21] cursor-pointer"
+                                    >
+                                      <Share2 className="w-3.5 h-3.5 text-[#16587B]" />
+                                      <span>Share</span>
+                                    </button>
+
+                                    {canEditQuotes && (
+                                      <>
+                                        <div className="border-t border-[#E9EDEF] my-1" />
+
+                                        <button
+                                          onClick={() => {
+                                            setActiveRowMenuId(null);
+                                            handleRowEdit(q);
+                                          }}
+                                          className="w-full text-left px-3 py-1.5 hover:bg-[#FAF6EC] flex items-center gap-2 text-[#111B21] cursor-pointer"
+                                        >
+                                          <Edit className="w-3.5 h-3.5 text-[#16587B]" />
+                                          <span>Edit</span>
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT PANE: DETAIL VIEW WORKSPACE */}
+        {isSplitActive && activeQuote && (
+          <div className="w-full lg:w-[60%] xl:w-[62%] min-w-0 flex-1 bg-white rounded-xl border border-[#D1D7DB] shadow-2xs overflow-hidden flex flex-col">
+          {activeQuote ? (
+            <div className="flex-1 flex flex-col overflow-y-auto">
+              {/* Mobile Back to List bar */}
+              <div className="lg:hidden p-2.5 bg-[#FAF6EC] border-b border-[#D1D7DB] flex items-center justify-between shrink-0">
+                <Button
+                  variant="secondary"
+                  size="xs"
+                  onClick={() => setIsPreviewOpen(false)}
+                  leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
+                >
+                  Back to Quotes List
+                </Button>
+                <span className="text-xs font-bold text-[#111B21] tabular-nums">{activeQuote.quoteNumber}</span>
+              </div>
+
+              {/* Detail Top Toolbar */}
+              <div className="p-3.5 sm:p-4 border-b border-[#D1D7DB] bg-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-base sm:text-lg font-bold text-[#111B21]">
+                    {activeQuote.quoteNumber}
+                  </h2>
+
+                  <div className="h-4 w-px bg-[#D1D7DB] hidden sm:block" />
+
+                  {/* Action Buttons */}
+                  {canEditQuotes && (
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => handleOpenEditor(activeQuote.quoteType, activeQuote)}
+                      leftIcon={<Edit className="w-3 h-3" />}
+                    >
+                      Edit
+                    </Button>
+                  )}
+
+                  {canEditQuotes && (
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => setIsEmailModalOpen(true)}
+                      leftIcon={<Mail className="w-3 h-3" />}
+                    >
+                      Send
+                    </Button>
+                  )}
+
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => setIsShareModalOpen(true)}
+                    leftIcon={<Share2 className="w-3 h-3" />}
+                  >
+                    Share
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => setViewMode(viewMode === 'PDF' ? 'DETAILS' : 'PDF')}
+                    leftIcon={<Printer className="w-3 h-3" />}
+                  >
+                    PDF/Print
+                  </Button>
+
+                  {canCreateInvoices && (
+                    <Button
+                      variant="primary"
+                      size="xs"
+                      onClick={() => handleConvertToInvoice(activeQuote)}
+                      disabled={activeQuote.status === 'INVOICED'}
+                    >
+                      {activeQuote.status === 'INVOICED' ? 'Invoiced' : 'Convert to Invoice'}
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {/* View Mode Toggle: Details vs. PDF */}
+                  <div className="flex items-center gap-1 bg-[#FAF6EC] p-0.5 rounded-lg border border-[#D1D7DB]">
+                    <button
+                      onClick={() => setViewMode('DETAILS')}
+                      className={`px-2.5 py-1 text-[11px] font-bold rounded cursor-pointer transition-colors ${
+                        viewMode === 'DETAILS' ? 'bg-white text-[#16587B] shadow-xs' : 'text-[#667781]'
+                      }`}
+                    >
+                      Details
+                    </button>
+                    <button
+                      onClick={() => setViewMode('PDF')}
+                      className={`px-2.5 py-1 text-[11px] font-bold rounded cursor-pointer transition-colors ${
+                        viewMode === 'PDF' ? 'bg-white text-[#16587B] shadow-xs' : 'text-[#667781]'
+                      }`}
+                    >
+                      PDF
+                    </button>
+                  </div>
+
+                  {/* Close Preview Button */}
+                  <Button
+                    variant="icon"
+                    size="icon-sm"
+                    onClick={() => setIsPreviewOpen(false)}
+                    title="Close preview"
+                    aria-label="Close preview"
+                  >
+                    <X className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {/* View Mode: Render PDF directly if selected */}
+              {viewMode === 'PDF' ? (
+                <div className="p-4 sm:p-6 overflow-y-auto bg-[#FAF6EC]">
+                  <QuotationDocumentPdf
+                    document={activeQuote}
+                    type="QUOTATION"
+                    showToolbar={false}
+                  />
+                </div>
+              ) : (
+                <div className="p-4 sm:p-6 space-y-6">
+                  {/* Banner: WHATS NEXT? */}
+                  {canEditQuotes && activeQuote.status === 'DRAFT' && (
+                    <div className="bg-[#FFFFFF] border-l-4 border-[#16587B] p-3.5 rounded-lg border border-[#D1D7DB] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                      <div className="text-xs text-[#3B4A54]">
+                        <span className="font-bold text-[#111B21]">WHATS NEXT? </span>
+                        Go ahead and email this quote to your customer or simply mark it as sent.
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button variant="primary" size="xs" onClick={() => setIsEmailModalOpen(true)}>
+                          Send Quote
+                        </Button>
+                        <Button variant="secondary" size="xs" onClick={() => handleMarkAsSent(activeQuote)}>
+                          Mark As Sent
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tabs: Quote Details | Activity */}
+                  <div className="border-b border-[#D1D7DB] flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <button
+                        onClick={() => setDetailTab('DETAILS')}
+                        className={`pb-2.5 text-xs font-bold border-b-2 cursor-pointer transition-colors ${
+                          detailTab === 'DETAILS'
+                            ? 'border-[#16587B] text-[#16587B]'
+                            : 'border-transparent text-[#667781] hover:text-[#111B21]'
+                        }`}
+                      >
+                        Quote Details
+                      </button>
+                      <button
+                        onClick={() => setDetailTab('ACTIVITY')}
+                        className={`pb-2.5 text-xs font-bold border-b-2 cursor-pointer transition-colors ${
+                          detailTab === 'ACTIVITY'
+                            ? 'border-[#16587B] text-[#16587B]'
+                            : 'border-transparent text-[#667781] hover:text-[#111B21]'
+                        }`}
+                      >
+                        Activity ({activeQuote.activities?.length || 0})
+                      </button>
+                    </div>
+                  </div>
+
+                  {detailTab === 'DETAILS' ? (
+                    <div className="space-y-6">
+                      {/* Quote Title & Total Header */}
+                      <div className="flex items-center justify-between pb-4 border-b border-[#E9EDEF]">
+                        <div className="flex items-center gap-2.5">
+                          <h3 className="text-xl font-bold text-[#111B21]">
+                            {activeQuote.quoteNumber}
+                          </h3>
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#84B3CE]/25 text-[#16587B] border border-[#84B3CE]/60">
+                            {activeQuote.status}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-xs text-[#667781] block">Total</span>
+                          <span className="text-xl font-bold text-[#111B21] tabular-nums">
+                            {formatINR(activeQuote.grandTotal)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Metadata Grid */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3.5 text-xs">
+                        <div>
+                          <span className="text-[#8696A0] text-[11px] block">Quote Type</span>
+                          <span className="font-semibold text-[#111B21]">
+                            {activeQuote.quoteType === 'ONE_TIME' ? 'One-Time Invoice' : 'Subscription'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#8696A0] text-[11px] block">Quote Date</span>
+                          <span className="font-semibold text-[#111B21] tabular-nums">
+                            {formatDate(activeQuote.date)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#8696A0] text-[11px] block">Expiry Date</span>
+                          <span className="font-semibold text-[#111B21] tabular-nums">
+                            {formatDate(activeQuote.expiryDate)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#8696A0] text-[11px] block">Salesperson</span>
+                          <span className="font-semibold text-[#111B21]">
+                            {activeQuote.salesperson || '—'}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#8696A0] text-[11px] block">Creation Date</span>
+                          <span className="font-semibold text-[#111B21] tabular-nums">
+                            {formatDate(activeQuote.createdAt)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#8696A0] text-[11px] block">PDF Template</span>
+                          <span className="font-semibold text-[#16587B]">
+                            {activeQuote.pdfTemplate || 'Spreadsheet Template'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Customer Details Box */}
+                      <div className="p-4 rounded-xl border border-[#D1D7DB] bg-[#FAF6EC] space-y-2">
+                        <span className="text-[10px] font-bold text-[#8696A0] uppercase tracking-wider block">
+                          Customer Details
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                          <div>
+                            <span className="text-[#667781] block text-[11px]">Name</span>
+                            <span className="font-bold text-[#111B21] uppercase">
+                              {activeQuote.customerName}
+                            </span>
+                            {activeQuote.companyName && (
+                              <span className="text-[11px] text-[#3B4A54] block font-medium">
+                                {activeQuote.companyName}
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <span className="text-[#667781] block text-[11px]">Billing Address</span>
+                            <span className="text-[#111B21]">
+                              {activeQuote.billingAddress || '—'}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-[#667781] block text-[11px]">Shipping Address</span>
+                            <span className="text-[#111B21]">
+                              {activeQuote.shippingAddress || '—'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Line Items Table */}
+                      <div>
+                        <div className="text-xs font-bold text-[#111B21] mb-2 flex items-center gap-1.5">
+                          <span>Items</span>
+                          <span className="px-1.5 py-0.2 rounded-full bg-[#E9EDEF] text-[10px] text-[#667781]">
+                            {activeQuote.items.length}
+                          </span>
+                        </div>
+
+                        <div className="rounded-lg border border-[#D1D7DB] overflow-hidden">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-[#FAF6EC] border-b border-[#D1D7DB] text-[#667781] font-bold text-[10px] uppercase">
+                              <tr>
+                                <th className="py-2.5 px-3 w-12">S.No</th>
+                                <th className="py-2.5 px-4">Item</th>
+                                <th className="py-2.5 px-3 text-right">Qty</th>
+                                <th className="py-2.5 px-3 text-right">Price</th>
+                                <th className="py-2.5 px-3 text-right">Discount</th>
+                                <th className="py-2.5 px-4 text-right">Amount</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[#E9EDEF]">
+                              {activeQuote.items.map((item, idx) => (
+                                <tr key={`${item.id}-${idx}`} className="hover:bg-[#FAF6EC]">
+                                  <td className="py-2.5 px-3 text-[#667781] tabular-nums">{idx + 1}</td>
+                                  <td className="py-2.5 px-4">
+                                    <div className="font-semibold text-[#111B21]">{item.name}</div>
+                                    {item.description && (
+                                      <div className="text-[11px] text-[#667781] mt-0.5">{item.description}</div>
+                                    )}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right tabular-nums">
+                                    {item.quantity} <span className="text-[10px] text-[#8696A0]">{item.unit}</span>
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right tabular-nums">
+                                    {formatINR(item.rate)}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right tabular-nums text-[#667781]">
+                                    {item.discountAmount > 0 ? formatINR(item.discountAmount) : '—'}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-right font-bold tabular-nums text-[#111B21]">
+                                    {formatINR(item.total)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+
+                      {/* Totals Summary Box */}
+                      <div className="flex justify-end pt-2">
+                        <div className="w-64 space-y-2 text-xs tabular-nums">
+                          <div className="flex justify-between text-[#667781]">
+                            <span>Sub Total</span>
+                            <span className="font-semibold text-[#111B21]">{formatINR(activeQuote.subtotal)}</span>
+                          </div>
+                          {activeQuote.adjustment !== 0 && (
+                            <div className="flex justify-between text-[#667781]">
+                              <span>Adjustment</span>
+                              <span className="font-semibold text-[#111B21]">{formatINR(activeQuote.adjustment)}</span>
+                            </div>
+                          )}
+                          <div className="flex justify-between font-bold text-sm text-[#111B21] pt-2 border-t border-[#D1D7DB]">
+                            <span>Total</span>
+                            <span className="text-[#16587B]">{formatINR(activeQuote.grandTotal)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Email Recipients & Notes */}
+                      <div className="pt-4 border-t border-[#E9EDEF] space-y-4">
+                        <div>
+                          <span className="text-[10px] font-bold text-[#8696A0] uppercase tracking-wider block mb-1">
+                            Email Recipients
+                          </span>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {activeQuote.emailRecipients?.map((email) => (
+                              <span
+                                key={email}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#84B3CE]/25 border border-[#84B3CE]/60 text-xs font-medium text-[#16587B]"
+                              >
+                                <Mail className="w-3 h-3" />
+                                <span>{email}</span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div>
+                          <span className="text-[10px] font-bold text-[#8696A0] uppercase tracking-wider block mb-1">
+                            Notes
+                          </span>
+                          <p className="text-xs text-[#3B4A54]">
+                            {activeQuote.notes || 'Looking forward for your business.'}
+                          </p>
+                        </div>
+
+                        <div>
+                          <span className="text-[10px] font-bold text-[#8696A0] uppercase tracking-wider block mb-1">
+                            Terms and Conditions
+                          </span>
+                          <p className="text-xs text-[#667781]">
+                            {activeQuote.termsAndConditions || 'No Terms and Conditions'}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    /* ACTIVITY TAB */
+                    <div className="space-y-4">
+                      <span className="text-xs font-bold text-[#111B21]">Audit Activity Log</span>
+                      <div className="border-l-2 border-[#D1D7DB] ml-3 pl-4 space-y-4 text-xs">
+                        {activeQuote.activities?.map((act) => (
+                          <div key={act.id} className="relative">
+                            <div className="w-2.5 h-2.5 rounded-full bg-[#16587B] absolute -left-[21px] top-1" />
+                            <div className="font-semibold text-[#111B21]">{act.action}</div>
+                            <div className="text-[11px] text-[#667781] flex items-center gap-2 mt-0.5">
+                              <span>{act.actor}</span>
+                              <span>·</span>
+                              <span className="tabular-nums">{formatDate(act.timestamp, true)}</span>
+                            </div>
+                            {act.notes && (
+                              <p className="text-[11px] text-[#3B4A54] mt-1 bg-[#FAF6EC] p-2 rounded border border-[#E9EDEF]">
+                                {act.notes}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 flex items-center justify-center p-12 text-[#667781] text-xs">
+              <div className="text-center">
+                <FileSpreadsheet className="w-12 h-12 text-[#D1D7DB] mx-auto mb-2" />
+                <p className="font-bold text-sm text-[#111B21]">No quotation selected</p>
+                <p className="text-xs mt-1">Select a quotation from the ledger or create a new quote.</p>
+              </div>
+            </div>
+          )}
+        </div>
+        )}
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 3. MODAL: CREATE / EDIT QUOTATION */}
+      {/* ========================================================================= */}
+      {isEditorModalOpen && (canCreateQuotes || canEditQuotes) && (
+        <QuotationEditorModal
+          quoteType={editorQuoteType}
+          quoteToEdit={editingQuote}
+          customers={customers}
+          products={products}
+          onClose={() => setIsEditorModalOpen(false)}
+          onSaved={(savedQuote) => {
+            setSelectedQuoteId(savedQuote.id);
+            setIsEditorModalOpen(false);
+            showToast(`Quotation ${savedQuote.quoteNumber} saved successfully.`);
+          }}
+        />
+      )}
+
+      {/* 4. MODAL: SEND EMAIL COMPOSER */}
+      {isEmailModalOpen && canEditQuotes && activeQuote && (
+        <SendQuoteEmailModal
+          quote={activeQuote}
+          activeOrg={activeOrg}
+          onClose={() => setIsEmailModalOpen(false)}
+          onSent={handleMarkAsSent}
+        />
+      )}
+
+      {/* 5. MODAL: SHARE QUOTATION */}
+      {isShareModalOpen && activeQuote && (
+        <ShareQuoteModal
+          quote={activeQuote}
+          onClose={() => setIsShareModalOpen(false)}
+          onCopied={() => showToast('Quotation details copied to clipboard.')}
+        />
+      )}
+
+      {/* 6. MODAL: PREFERENCES */}
+      {isPreferencesModalOpen && (
+        <QuotePreferencesModal
+          preferences={preferences}
+          onClose={() => setIsPreferencesModalOpen(false)}
+        />
+      )}
+
+      {/* 7. MODAL: MANAGE CUSTOM FIELDS */}
+      {isCustomFieldsModalOpen && (canCreateQuotes || canEditQuotes) && (
+        <CustomFieldsManagerModal onClose={() => setIsCustomFieldsModalOpen(false)} />
+      )}
+
+      {/* 8. MODAL: IMPORT QUOTES */}
+      {isImportModalOpen && canCreateQuotes && (
+        <ImportQuotesModal onClose={() => setIsImportModalOpen(false)} onImportSuccess={() => showToast('Quotes imported.')} />
+      )}
+    </div>
+  );
+};

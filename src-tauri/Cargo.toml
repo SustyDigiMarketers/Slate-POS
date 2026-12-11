@@ -1,0 +1,21 @@
+[package]
+name = "slate-pos-desktop"
+version = "2026.12.0"
+description = "SLATE POS — Enterprise Finance, GST Invoicing & Retail Desktop Application"
+authors = ["SLATE POS"]
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "slate_pos_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
