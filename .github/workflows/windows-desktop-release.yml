@@ -1,0 +1,280 @@
+name: Whalecy Windows Desktop Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Version label for release artifacts (e.g. 2026.12.0)'
+        required: true
+        default: '2026.12.0'
+  push:
+    tags:
+      - 'whalecy-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-installers:
+    name: Build & Gate NSIS (.exe) and MSI (.msi) — Whalecy Desktop
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate approved HTTPS production URLs & required secrets (fail fast)
+        shell: pwsh
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_APP_URL: ${{ vars.VITE_APP_URL }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          APPROVED_PRODUCTION_HOSTS: ${{ vars.APPROVED_PRODUCTION_HOSTS }}
+        run: |
+          $missing = @()
+          foreach ($pair in @(
+            @('secrets.VITE_SUPABASE_URL', $env:VITE_SUPABASE_URL),
+            @('secrets.VITE_SUPABASE_ANON_KEY', $env:VITE_SUPABASE_ANON_KEY),
+            @('vars.VITE_APP_URL', $env:VITE_APP_URL),
+            @('vars.VITE_API_BASE_URL', $env:VITE_API_BASE_URL),
+            @('vars.APPROVED_PRODUCTION_HOSTS', $env:APPROVED_PRODUCTION_HOSTS)
+          )) {
+            if ([string]::IsNullOrWhiteSpace($pair[1])) { $missing += $pair[0] }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Error ("Missing required configuration: " + ($missing -join ', '))
+            exit 1
+          }
+
+          $approvedHosts = $env:APPROVED_PRODUCTION_HOSTS.Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() } | Where-Object { $_ }
+          if ($approvedHosts.Count -eq 0) {
+            Write-Error 'vars.APPROVED_PRODUCTION_HOSTS must list at least one approved production hostname.'
+            exit 1
+          }
+
+          foreach ($item in @(
+            @('secrets.VITE_SUPABASE_URL', $env:VITE_SUPABASE_URL, $false),
+            @('vars.VITE_APP_URL', $env:VITE_APP_URL, $true),
+            @('vars.VITE_API_BASE_URL', $env:VITE_API_BASE_URL, $true)
+          )) {
+            $name = $item[0]
+            $raw = $item[1].Trim()
+            $checkApprovedHost = $item[2]
+            $uri = $null
+            if (-not [System.Uri]::TryCreate($raw, [System.UriKind]::Absolute, [ref]$uri)) {
+              Write-Error "$name is not a valid absolute URL."
+              exit 1
+            }
+            if ($uri.Scheme -ne 'https') {
+              Write-Error "$name must use HTTPS (found scheme '$($uri.Scheme)')."
+              exit 1
+            }
+            $h = $uri.Host.ToLowerInvariant()
+            if ($h -match '(^|\.)example$' -or $h -match 'placeholder|your-|slate-pos\.vercel\.app' -or $h -in @('localhost', '127.0.0.1', '0.0.0.0')) {
+              Write-Error "$name uses a placeholder, legacy, or loopback hostname ('$h')."
+              exit 1
+            }
+            if ($checkApprovedHost -and -not ($approvedHosts -contains $h)) {
+              Write-Error "$name host '$h' is not in vars.APPROVED_PRODUCTION_HOSTS ($($approvedHosts -join ', '))."
+              exit 1
+            }
+          }
+          Write-Host 'HTTPS production URL and approved-host checks PASSED.'
+
+      - name: Verify upgrade identity & local-storage migration compatibility
+        shell: pwsh
+        run: |
+          $tauriConf = Get-Content -Raw 'src-tauri/tauri.conf.json' | ConvertFrom-Json
+          if ($tauriConf.identifier -ne 'in.slatepos.desktop') {
+            Write-Error "Upgrade safety failure: expected identifier 'in.slatepos.desktop', found '$($tauriConf.identifier)'."
+            exit 1
+          }
+          $schemes = @($tauriConf.plugins.'deep-link'.desktop.schemes)
+          if (-not ($schemes -contains 'slatepos')) {
+            Write-Error "Upgrade safety failure: deep-link scheme 'slatepos' must be preserved."
+            exit 1
+          }
+          $targets = @($tauriConf.bundle.targets)
+          if (-not ($targets -contains 'nsis') -or -not ($targets -contains 'msi')) {
+            Write-Error "Packaging config failure: bundle.targets must include both 'nsis' and 'msi'."
+            exit 1
+          }
+          if (-not (Test-Path 'src/lib/storageMigration.ts')) {
+            Write-Error 'Upgrade safety failure: src/lib/storageMigration.ts is missing.'
+            exit 1
+          }
+          Write-Host 'Upgrade identity (in.slatepos.desktop), deep-link (slatepos), and storage migration checks PASSED.'
+
+      - name: Verify approved Whalecy logo & Windows icon assets (reject legacy blue logo)
+        shell: pwsh
+        env:
+          APPROVED_LOGO_SHA256: ${{ vars.APPROVED_LOGO_SHA256 }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:APPROVED_LOGO_SHA256)) {
+            Write-Error 'vars.APPROVED_LOGO_SHA256 is required to prove the exact approved Whalecy logo asset is bundled.'
+            exit 1
+          }
+          $expectedLogoHash = $env:APPROVED_LOGO_SHA256.Trim().ToLowerInvariant()
+          if ($expectedLogoHash -notmatch '^[a-f0-9]{64}$') {
+            Write-Error 'vars.APPROVED_LOGO_SHA256 must be a valid 64-character SHA-256 hex digest.'
+            exit 1
+          }
+
+          $legacyHashes = @{
+            'public/branding/logo.png'      = 'bf848bd8c64313c6fe70fe40328dcfcfea9e99314cb2ac8e40a9ea66ae6c492b'
+            'src-tauri/icons/icon.png'      = '3202c475f863381556db00f77a4da34984d82de9b5e9facf322c8f5a1a92bc1a'
+            'src-tauri/icons/icon.ico'      = '36c4a1c25620a1a8142a95392a014b0196be7e5b662d1c971bc5957a11c0c191'
+            'src-tauri/icons/128x128.png'   = '2b5cb7e90a586b3c4758ca05de7f9db8cdd47b34f36b7480f5bb4b5c452b75ab'
+            'src-tauri/icons/128x128@2x.png'= '05041b4450cb90c51dcdff6e18869d08e9a61ffefa7c782329f13f7ad6876450'
+            'src-tauri/icons/32x32.png'     = '462c8a82f8473d75118cd41f1b486b9010894f4792d5cba0b0f17808467c63e2'
+          }
+
+          if ($expectedLogoHash -eq $legacyHashes['public/branding/logo.png']) {
+            Write-Error 'vars.APPROVED_LOGO_SHA256 matches the legacy blue SLATE POS logo and is rejected.'
+            exit 1
+          }
+
+          foreach ($asset in $legacyHashes.Keys) {
+            if (-not (Test-Path $asset)) {
+              Write-Error "Missing required brand/icon asset: $asset"
+              exit 1
+            }
+            $actualHash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualHash -eq $legacyHashes[$asset]) {
+              Write-Error "Legacy blue SLATE POS asset detected at '$asset' (SHA-256: $actualHash). Replace with approved Whalecy asset before packaging."
+              exit 1
+            }
+          }
+
+          $logoBytes = [System.IO.File]::ReadAllBytes('public/branding/logo.png')
+          $pngSig = @(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+          for ($i = 0; $i -lt 8; $i++) {
+            if ($logoBytes[$i] -ne $pngSig[$i]) {
+              Write-Error 'public/branding/logo.png is not a valid PNG file.'
+              exit 1
+            }
+          }
+          $width = [System.BitConverter]::ToUInt32(($logoBytes[19], $logoBytes[18], $logoBytes[17], $logoBytes[16]), 0)
+          $height = [System.BitConverter]::ToUInt32(($logoBytes[23], $logoBytes[22], $logoBytes[21], $logoBytes[20]), 0)
+          if ($width -ne 500 -or $height -ne 500) {
+            Write-Error "public/branding/logo.png must be 500x500 pixels, found ${width}x${height}."
+            exit 1
+          }
+          $actualLogoHash = (Get-FileHash 'public/branding/logo.png' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualLogoHash -ne $expectedLogoHash) {
+            Write-Error "public/branding/logo.png SHA-256 ($actualLogoHash) does not match vars.APPROVED_LOGO_SHA256 ($expectedLogoHash)."
+            exit 1
+          }
+          Write-Host "Approved Whalecy logo ($actualLogoHash, 500x500) and updated Windows icons verified."
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust stable (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust cargo artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Full release validation (typecheck, lint, unit, auth & PostgreSQL integration tests)
+        shell: pwsh
+        run: |
+          npm run typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:unit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx tsx tests/unit/auth_privileges_and_remediation.test.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx tsx scripts/execute_pg_integration_tests.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Whalecy Desktop Windows Installers (NSIS & MSI)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_APP_URL: ${{ vars.VITE_APP_URL }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_RAZORPAY_KEY_ID: ${{ vars.VITE_RAZORPAY_KEY_ID }}
+          VITE_MARKETING_WEBSITE_URL: ${{ vars.VITE_MARKETING_WEBSITE_URL }}
+          VITE_MARKETING_PRICING_PATH: ${{ vars.VITE_MARKETING_PRICING_PATH }}
+          VITE_DEV_LOCAL_MODE: 'false'
+        run: npm run tauri:build:windows
+
+      - name: Require BOTH NSIS (.exe) & MSI (.msi) artifacts and generate SHA-256 checksums
+        shell: pwsh
+        run: |
+          $outDir = 'release-artifacts'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $nsis = @(Get-ChildItem -Path 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis' -Filter '*.exe' -ErrorAction SilentlyContinue)
+          $msi  = @(Get-ChildItem -Path 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi' -Filter '*.msi' -ErrorAction SilentlyContinue)
+
+          if ($nsis.Count -eq 0) {
+            Write-Error 'REQUIRED ARTIFACT MISSING: No Windows NSIS (.exe) installer was produced.'
+            exit 1
+          }
+          if ($msi.Count -eq 0) {
+            Write-Error 'REQUIRED ARTIFACT MISSING: No Windows MSI (.msi) installer was produced.'
+            exit 1
+          }
+
+          foreach ($f in ($nsis + $msi)) {
+            Copy-Item $f.FullName -Destination $outDir -Force
+          }
+
+          $checksumLines = @()
+          foreach ($f in (Get-ChildItem -Path $outDir -File | Sort-Object Name)) {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($hash -notmatch '^[a-f0-9]{64}$') {
+              Write-Error "Invalid SHA-256 checksum generated for $($f.Name)."
+              exit 1
+            }
+            $checksumLines += "$hash  $($f.Name)"
+          }
+          $checksumLines | Set-Content -Path "$outDir/SHA256SUMS.txt" -Encoding UTF8
+
+          $exeLines = @($checksumLines | Where-Object { $_ -match '\.exe$' })
+          $msiLines = @($checksumLines | Where-Object { $_ -match '\.msi$' })
+          if ($exeLines.Count -eq 0 -or $msiLines.Count -eq 0) {
+            Write-Error 'SHA256SUMS.txt must include checksums for BOTH NSIS (.exe) and MSI (.msi) installers.'
+            exit 1
+          }
+
+          Write-Host 'Verified BOTH installer artifacts and SHA-256 checksums:'
+          Get-Content "$outDir/SHA256SUMS.txt"
+
+      - name: Upload Whalecy Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: whalecy-windows-${{ github.event.inputs.release_version || github.ref_name }}
+          path: release-artifacts/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Append production release hold notice to job summary
+        shell: pwsh
+        run: |
+          @(
+            '## Whalecy Windows Packaging Complete — Production Launch Still BLOCKED',
+            '',
+            '- Both NSIS (`.exe`) and MSI (`.msi`) installers were built with verified `SHA256SUMS.txt`.',
+            '- Upgrade identity (`in.slatepos.desktop`), deep-link (`slatepos`), and `storageMigration.ts` checks passed.',
+            '- **DO NOT RELEASE TO PRODUCTION** until all live gates are signed off:',
+            '  1. Live SUMNEX Supabase readiness & remote migration verification.',
+            '  2. Apex Retail (`org_apex_01`) 4-sale GL reconciliation & balanced Trial Balance.',
+            '  3. Pending outbox backup & confirmed sync recovery.',
+            '  4. Interactive staging QA across all roles & Windows upgrade test (SLATE POS -> Whalecy).'
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

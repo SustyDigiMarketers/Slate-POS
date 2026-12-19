@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "jsx": "react-jsx",
+    "noEmit": true
+  },
+  "include": [
+    "api/**/*.ts",
+    "src/lib/healthCheck.ts",
+    "src/lib/subscriptionServer.ts",
+    "src/lib/subscriptionEntitlement.ts",
+    "src/lib/accountingServer.ts",
+    "src/lib/authSecurityServer.ts",
+    "src/lib/syncServer.ts",
+    "src/lib/permissions.ts",
+    "src/lib/cors.ts",
+    "src/lib/subdomain.ts",
+    "src/lib/authPolicy.ts",
+    "src/lib/marketingRedirect.ts",
+    "src/lib/supabase/columns.ts"
+  ]
+}

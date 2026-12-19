@@ -1,0 +1,43 @@
+name: Whalecy Production Release Gate
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+jobs:
+  verify-release-gate:
+    name: Typecheck, Lint, Unit, Auth & PostgreSQL Integration Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      - name: ESLint check
+        run: npm run lint
+
+      - name: Unit & financial integrity test suite
+        run: npm run test:unit
+
+      - name: Auth privilege & trigger security tests
+        run: npx tsx tests/unit/auth_privileges_and_remediation.test.ts
+
+      - name: Real PostgreSQL integration, RLS & multi-tenant suite (PGlite)
+        run: npx tsx scripts/execute_pg_integration_tests.ts
+
+      - name: Production build check
+        run: npm run build

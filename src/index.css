@@ -1,0 +1,606 @@
+@import "tailwindcss";
+
+/* =========================================================================
+ * Whalecy — Enterprise Design System & Forest-Emerald-Mint Palette
+ * Secure Forest #0B1D17 | Deep Emerald #0F3D36 | Rich Green #056958
+ * Emerald Mint  #1CA88A | Fresh Mint   #7FE0C7 | Pale Mint  #CFF5EA
+ * ========================================================================= */
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/Poppins-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/Poppins-Medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/Poppins-SemiBold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/Poppins-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* Local Devanagari range for Indian Rupee symbol ₹ (U+20B9) */
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/Poppins-Devanagari-Regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+20B9;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/Poppins-Devanagari-Medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+20B9;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/Poppins-Devanagari-SemiBold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+20B9;
+}
+
+@font-face {
+  font-family: "Poppins";
+  src: url("/fonts/Poppins-Devanagari-Bold.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+20B9;
+}
+
+@theme {
+  --font-sans: 'Inter', sans-serif;
+  --font-heading: 'Inter', sans-serif;
+  --font-mono: 'Inter', monospace;
+
+  /* Official Whalecy Brand Palette */
+  --color-whalecy-forest: #0B1D17;
+  --color-whalecy-emerald: #0F3D36;
+  --color-whalecy-green: #056958;
+  --color-whalecy-mint: #1CA88A;
+  --color-whalecy-fresh-mint: #7FE0C7;
+  --color-whalecy-pale-mint: #CFF5EA;
+  --color-whalecy-canvas: #F4F8F6;
+
+  /* Semantic Aliases */
+  --color-brand-primary: #056958;
+  --color-brand-primary-hover: #045648;
+  --color-brand-primary-active: #03453A;
+  --color-brand-secondary: #1CA88A;
+  --color-brand-background: #F4F8F6;
+}
+
+@layer base {
+  :root {
+    --font-app: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-heading: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "Inter", monospace;
+
+    /* Official Whalecy Design Tokens */
+    --brand-forest: #0B1D17;
+    --brand-emerald: #0F3D36;
+    --brand-primary: #056958;
+    --brand-primary-hover: #045648;
+    --brand-primary-active: #03453A;
+    --brand-secondary: #1CA88A;
+    --brand-highlight: #7FE0C7;
+    --brand-pale-mint: #CFF5EA;
+    --brand-pale-mint-soft: #E6F7F2;
+    --brand-background: #F4F8F6;
+
+    --text-primary: #0F3D36;
+    --text-secondary: #3E564F;
+    --text-muted: #5B726B;
+    --text-on-primary: #FFFFFF;
+    --text-on-secondary: #0B1D17;
+
+    --surface-primary: #FFFFFF;
+    --surface-secondary: #CFF5EA;
+    --surface-card: #FFFFFF;
+    --surface-muted: #EDF4F1;
+
+    --border-subtle: rgba(15, 61, 54, 0.12);
+    --border-default: #CBDAD4;
+    --focus-ring: #056958;
+
+    /* Semantic & Component Surface Aliases */
+    --color-primary: var(--brand-primary);
+    --color-primary-hover: var(--brand-primary-hover);
+    --color-secondary: var(--brand-secondary);
+    --color-secondary-hover: #168F75;
+    --color-light-accent: var(--brand-pale-mint);
+    --color-background: var(--brand-background);
+    --color-surface: var(--surface-card);
+    --color-text-dark: #0B1D17;
+    --color-text-muted: var(--text-secondary);
+    --color-border: #CBDAD4;
+
+    /* Semantic Status Colors */
+    --status-success-bg: #E6F7F2;
+    --status-success-text: #056958;
+    --status-success-border: #9FDAC9;
+    --status-warning-bg: #FEF3C7;
+    --status-warning-text: #92400E;
+    --status-warning-border: #FCD34D;
+    --status-danger-bg: #FEE2E2;
+    --status-danger-text: #B91C1C;
+    --status-danger-border: #FCA5A5;
+    --status-info-bg: #E6F4F3;
+    --status-info-text: #0E5A5E;
+    --status-info-border: #9CD1CE;
+
+    /* Official Chart Colors */
+    --chart-1: #056958;
+    --chart-2: #1CA88A;
+    --chart-3: #0F3D36;
+    --chart-4: #7FE0C7;
+    --chart-5: #0B1D17;
+
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --shadow-card: 0 1px 2px rgba(11, 29, 23, 0.04), 0 1px 4px rgba(15, 61, 54, 0.03);
+    --shadow-popover: 0 10px 28px rgba(11, 29, 23, 0.14);
+  }
+
+  *, ::before, ::after {
+    font-family: var(--font-app);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  html,
+  body,
+  button,
+  input,
+  textarea,
+  select {
+    font-family: var(--font-app) !important;
+  }
+
+  body {
+    font-family: var(--font-app) !important;
+    background-color: var(--brand-background);
+    color: var(--color-text-dark);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    touch-action: manipulation;
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-heading {
+    font-family: var(--font-app) !important;
+    letter-spacing: -0.018em;
+    text-wrap: balance;
+  }
+
+  /* Responsive Typography Scale */
+  h1 {
+    font-size: clamp(1.125rem, 0.95rem + 0.65vw, 1.375rem);
+    line-height: 1.25;
+  }
+
+  h2 {
+    font-size: clamp(1.0rem, 0.9rem + 0.45vw, 1.1875rem);
+    line-height: 1.3;
+  }
+
+  h3 {
+    font-size: clamp(0.925rem, 0.85rem + 0.3vw, 1.05rem);
+    line-height: 1.35;
+  }
+
+  /* Financial figures & tabular numbers */
+  .tabular-nums, .font-numeric {
+    font-size: max(12px, 1em);
+  }
+
+  /* Focus visible accessibility */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Thermal Receipt Print Styles */
+  @media print {
+    body * {
+      visibility: hidden;
+    }
+    #thermal-receipt-print-area, #thermal-receipt-print-area * {
+      visibility: visible;
+      font-family: var(--font-app) !important;
+    }
+    #thermal-receipt-print-area {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+    }
+    @page {
+      margin: 0;
+      size: auto;
+    }
+  }
+}
+
+/* Custom crisp scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 61, 54, 0.22);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(5, 105, 88, 0.44);
+}
+
+/* Class to visually hide scrollbar while preserving functional scrolling */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Tabular Numerals — crisp vertical alignment for financial values */
+.tabular-nums, .font-mono, .font-numeric, .font-num {
+  font-family: var(--font-app) !important;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Restrained Utility Gradients */
+.gradient-primary {
+  background: linear-gradient(180deg, #067360 0%, #056958 100%);
+}
+.gradient-primary:hover {
+  background: linear-gradient(180deg, #056958 0%, #045648 100%);
+}
+
+.gradient-card-highlight {
+  background: linear-gradient(180deg, #FFFFFF 0%, #F4F8F6 100%);
+}
+
+.gradient-nav-selected {
+  background: linear-gradient(90deg, #056958 0%, #0F3D36 100%);
+}
+
+.gradient-success-surface {
+  background: linear-gradient(180deg, #E6F7F2 0%, #FFFFFF 100%);
+}
+
+/* =========================================================================
+ * Whalecy — Standardized Enterprise Button System
+ * Clean geometry, restrained shadows, high WCAG AA contrast
+ * ========================================================================= */
+@layer components {
+  .slate-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    flex-shrink: 0;
+    user-select: none;
+    cursor: pointer;
+    border-radius: 0.5rem;
+    transition:
+      transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 140ms ease,
+      opacity 140ms ease;
+  }
+
+  .slate-btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px rgba(28, 168, 138, 0.28);
+  }
+
+  .slate-btn:disabled,
+  .slate-btn[aria-disabled='true'] {
+    opacity: 0.52;
+    cursor: not-allowed;
+    pointer-events: none;
+    box-shadow: none !important;
+  }
+
+  /* PRIMARY: Solid Rich Green (#056958), crisp white text (6.7:1 contrast) */
+  .slate-btn-primary {
+    color: #FFFFFF;
+    background-color: #056958;
+    border: 1px solid #045648;
+    box-shadow: 0 1px 2px rgba(11, 29, 23, 0.14);
+  }
+
+  .slate-btn-primary:hover:not(:disabled) {
+    background-color: #045648;
+    border-color: #03453A;
+    box-shadow: 0 2px 6px rgba(11, 29, 23, 0.18);
+  }
+
+  .slate-btn-primary:active:not(:disabled) {
+    transform: translateY(0.5px);
+    background-color: #03453A;
+    box-shadow: inset 0 1px 2px rgba(11, 29, 23, 0.28);
+  }
+
+  .slate-btn-primary:focus-visible {
+    outline: 2px solid #056958;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px rgba(127, 224, 199, 0.65);
+  }
+
+  /* SECONDARY: Crisp white surface, subtle border, deep emerald ink */
+  .slate-btn-secondary {
+    color: #0F3D36;
+    background-color: #FFFFFF;
+    border: 1px solid #CBDAD4;
+    box-shadow: 0 1px 2px rgba(11, 29, 23, 0.04);
+  }
+
+  .slate-btn-secondary:hover:not(:disabled) {
+    color: #0B1D17;
+    background-color: #E6F7F2;
+    border-color: #96CFC0;
+  }
+
+  .slate-btn-secondary:active:not(:disabled) {
+    transform: translateY(0.5px);
+    background-color: #CFF5EA;
+  }
+
+  /* GHOST / QUIET SECONDARY */
+  .slate-btn-ghost {
+    color: #3E564F;
+    background-color: transparent;
+    border: 1px solid transparent;
+  }
+
+  .slate-btn-ghost:hover:not(:disabled) {
+    color: #0B1D17;
+    background-color: #E6F7F2;
+    border-color: rgba(15, 61, 54, 0.10);
+  }
+
+  .slate-btn-ghost:active:not(:disabled) {
+    background-color: #CFF5EA;
+  }
+
+  /* DESTRUCTIVE SOLID: Accessible Crimson (never emerald) */
+  .slate-btn-destructive {
+    color: #FFFFFF;
+    background-color: #B91C1C;
+    border: 1px solid #991B1B;
+    box-shadow: 0 1px 2px rgba(127, 29, 29, 0.22);
+  }
+
+  .slate-btn-destructive:hover:not(:disabled) {
+    background-color: #991B1B;
+    border-color: #7F1D1D;
+  }
+
+  .slate-btn-destructive:active:not(:disabled) {
+    transform: translateY(0.5px);
+    background-color: #7F1D1D;
+  }
+
+  .slate-btn-destructive:focus-visible {
+    outline: 2px solid #B91C1C;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px rgba(252, 165, 165, 0.55);
+  }
+
+  /* DESTRUCTIVE OUTLINE */
+  .slate-btn-destructive-outline {
+    color: #B91C1C;
+    background-color: #FEF2F2;
+    border: 1px solid #FCA5A5;
+  }
+
+  .slate-btn-destructive-outline:hover:not(:disabled) {
+    color: #991B1B;
+    background-color: #FEE2E2;
+    border-color: #F87171;
+  }
+
+  .slate-btn-destructive-outline:focus-visible {
+    outline: 2px solid #B91C1C;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px rgba(252, 165, 165, 0.4);
+  }
+
+  /* SUCCESS: Emerald Mint accent confirmation */
+  .slate-btn-success {
+    color: #FFFFFF;
+    background-color: #056958;
+    border: 1px solid #045648;
+    box-shadow: 0 1px 2px rgba(11, 29, 23, 0.14);
+  }
+
+  .slate-btn-success:hover:not(:disabled) {
+    background-color: #045648;
+  }
+
+  /* ICON-ONLY BUTTONS (light surfaces) */
+  .slate-btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    border-radius: 0.5rem;
+    color: #3E564F;
+    background-color: transparent;
+    border: 1px solid transparent;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .slate-btn-icon:hover:not(:disabled) {
+    color: #0B1D17;
+    background-color: #E6F7F2;
+    border-color: rgba(15, 61, 54, 0.12);
+  }
+
+  .slate-btn-icon:active:not(:disabled) {
+    transform: scale(0.96);
+    background-color: #CFF5EA;
+  }
+
+  .slate-btn-icon:focus-visible {
+    outline: 2px solid #056958;
+    outline-offset: 1px;
+    box-shadow: 0 0 0 3px rgba(127, 224, 199, 0.5);
+  }
+
+  .slate-btn-icon:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  /* ICON-ONLY BUTTONS (dark forest/emerald surfaces) */
+  .slate-btn-icon-dark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    border-radius: 0.5rem;
+    color: #E7F3EF;
+    background-color: transparent;
+    border: 1px solid transparent;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .slate-btn-icon-dark:hover:not(:disabled) {
+    color: #FFFFFF;
+    background-color: rgba(207, 245, 234, 0.12);
+    border-color: rgba(127, 224, 199, 0.25);
+  }
+
+  .slate-btn-icon-dark:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  .slate-btn-icon-dark:focus-visible {
+    outline: 2px solid #7FE0C7;
+    outline-offset: 1px;
+  }
+
+  /* Standardized Enterprise Card Surface */
+  .whalecy-card {
+    background-color: #FFFFFF;
+    border: 1px solid #DCEAE4;
+    border-radius: 0.75rem;
+    box-shadow: var(--shadow-card);
+  }
+
+  /* Standardized Enterprise Table Wrapper */
+  .whalecy-table-header {
+    background-color: #EDF4F1;
+    color: #0F3D36;
+    border-bottom: 1px solid #CBDAD4;
+  }
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer utilities {
+  .slate-login-btn {
+    background-color: #056958;
+    color: #FFFFFF;
+    border-radius: 10px;
+    width: 210px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 600;
+    transition: background-color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(11, 29, 23, 0.18);
+    border: 1px solid #045648;
+  }
+  .slate-login-btn:hover:not(:disabled) {
+    background-color: #045648;
+    box-shadow: 0 4px 12px rgba(11, 29, 23, 0.22);
+  }
+  .slate-login-btn:focus-visible {
+    outline: 2px solid #056958;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px rgba(127, 224, 199, 0.65);
+  }
+  .slate-login-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
