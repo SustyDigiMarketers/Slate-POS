@@ -1,0 +1,863 @@
+{
+  "total": 107,
+  "passedCount": 107,
+  "failedCount": 0,
+  "results": [
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT products rejected",
+      "query": "SELECT * FROM public.products;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table products",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT stores rejected",
+      "query": "SELECT * FROM public.stores;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table stores",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT user_profiles rejected",
+      "query": "SELECT * FROM public.user_profiles;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table user_profiles",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT business_subscriptions rejected",
+      "query": "SELECT * FROM public.business_subscriptions;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table business_subscriptions",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT _internal_auth_link_tokens rejected",
+      "query": "SELECT * FROM public._internal_auth_link_tokens;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table _internal_auth_link_tokens",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT payment_webhook_events rejected",
+      "query": "SELECT * FROM public.payment_webhook_events;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table payment_webhook_events",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon SELECT security_rate_limits rejected",
+      "query": "SELECT * FROM public.security_rate_limits;",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table security_rate_limits",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon INSERT sales rejected",
+      "query": "INSERT INTO public.sales (id, organization_id, grand_total) VALUES ('sale_hack', 'org_apex_01', 100);",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table sales",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon EXECUTE resolve_and_link_user_profile rejected",
+      "query": "SELECT public.resolve_and_link_user_profile();",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for function resolve_and_link_user_profile",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon EXECUTE process_sale_atomic rejected",
+      "query": "SELECT public.process_sale_atomic('{}'::jsonb, '[]'::jsonb, '[]'::jsonb);",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for function process_sale_atomic",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon EXECUTE get_financial_summary_aggregates rejected",
+      "query": "SELECT * FROM public.get_financial_summary_aggregates('org_apex_01');",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for function get_financial_summary_aggregates",
+      "passed": true
+    },
+    {
+      "suite": "Suite 1: Anon Rejections",
+      "testName": "Anon EXECUTE consume_security_rate_limit rejected",
+      "query": "SELECT * FROM public.consume_security_rate_limit('test', 5, 60);",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for function consume_security_rate_limit",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Alpha user sees only Alpha products",
+      "query": "SELECT id FROM public.products;",
+      "expected": "Only Alpha products, no prod_beta_1",
+      "actual": "[\"prod_alpha_1\",\"prod_alpha_del\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Alpha user sees only Alpha customers",
+      "query": "SELECT id FROM public.customers;",
+      "expected": "Only cust_alpha_1",
+      "actual": "[\"cust_alpha_1\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Alpha user sees only Alpha chart_of_accounts",
+      "query": "SELECT id FROM public.chart_of_accounts;",
+      "expected": "Only coa_alpha_1010",
+      "actual": "[\"coa_alpha_1010\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Alpha user cannot update Beta product (0 rows)",
+      "query": "UPDATE public.products SET selling_price = 999 WHERE id = 'prod_beta_1';",
+      "expected": "affectedRows = 0",
+      "actual": "affectedRows = 0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 2: Multi-Tenant Isolation",
+      "testName": "Cross-org financial summary RPC rejected",
+      "query": "get_financial_summary_aggregates(orgBetaId)",
+      "expected": "Error 42501",
+      "actual": "Access Denied: Organization ID mismatch or unauthorized cross-tenant report access.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "Cashier blocked from altering product prices (0 rows)",
+      "query": "UPDATE products SET selling_price = 1.00",
+      "expected": "affectedRows = 0",
+      "actual": "affectedRows = 0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "STORE_OFFICER blocked from deleting products (0 rows)",
+      "query": "DELETE FROM products",
+      "expected": "affectedRows = 0",
+      "actual": "affectedRows = 0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "MANAGER allowed to delete products in own org",
+      "query": "DELETE FROM products",
+      "expected": "affectedRows = 1",
+      "actual": "affectedRows = 1",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "MANAGER blocked from writing role_navigation_configs",
+      "query": "INSERT role_navigation_configs as MANAGER",
+      "expected": "Error 42501 RLS violation",
+      "actual": "new row violates row-level security policy for table \"role_navigation_configs\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "ORG_ADMIN allowed to update role_navigation_configs for PURCHASE_OFFICER",
+      "query": "INSERT/UPDATE role_navigation_configs as ORG_ADMIN",
+      "expected": "Permitted",
+      "actual": "Permitted",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "ORG_ADMIN blocked from configuring SUPER_ADMIN nav",
+      "query": "INSERT role_navigation_configs SUPER_ADMIN",
+      "expected": "Error 42501 RLS violation",
+      "actual": "new row violates row-level security policy for table \"role_navigation_configs\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "MANAGER denied direct SELECT on business_subscriptions",
+      "query": "SELECT business_subscriptions as MANAGER",
+      "expected": "0 rows",
+      "actual": "0 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "ORG_ADMIN allowed SELECT on own business_subscriptions",
+      "query": "SELECT business_subscriptions as ORG_ADMIN",
+      "expected": "1 row (sub_alpha)",
+      "actual": "1 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "CASHIER allowed get_my_subscription_status() RPC",
+      "query": "SELECT get_my_subscription_status() as CASHIER",
+      "expected": "ACTIVE",
+      "actual": "[{\"status\":\"ACTIVE\"}]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "ORG_ADMIN blocked from direct UPDATE on business_subscriptions (grant revoked)",
+      "query": "UPDATE business_subscriptions",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table business_subscriptions",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "CASHIER blocked from reading chart_of_accounts (0 rows)",
+      "query": "SELECT chart_of_accounts as CASHIER",
+      "expected": "0 rows",
+      "actual": "0 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "MANAGER blocked from direct INSERT into general_ledger (revoked)",
+      "query": "INSERT general_ledger as MANAGER",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table general_ledger",
+      "passed": true
+    },
+    {
+      "suite": "Suite 3: Role Boundaries",
+      "testName": "CASHIER blocked from inserting hardware_printers",
+      "query": "INSERT hardware_printers as CASHIER",
+      "expected": "Error 42501 RLS violation",
+      "actual": "new row violates row-level security policy for table \"hardware_printers\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 4: Profile Escalation Lock",
+      "testName": "Cashier self-promotion to SUPER_ADMIN rejected",
+      "query": "UPDATE user_profiles SET role = SUPER_ADMIN",
+      "expected": "Error 42501",
+      "actual": "Users are prohibited from modifying their own role.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 4: Profile Escalation Lock",
+      "testName": "Cashier self-deactivation rejected",
+      "query": "UPDATE user_profiles SET is_active = false",
+      "expected": "Error 42501",
+      "actual": "Users cannot alter their own account activation status.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 4: Profile Escalation Lock",
+      "testName": "Cashier allowed to update own display name",
+      "query": "UPDATE user_profiles SET name = ...",
+      "expected": "Permitted",
+      "actual": "Permitted",
+      "passed": true
+    },
+    {
+      "suite": "Suite 4: Profile Escalation Lock",
+      "testName": "ORG_ADMIN blocked from promoting user to SUPER_ADMIN",
+      "query": "ORG_ADMIN UPDATE role = SUPER_ADMIN",
+      "expected": "Error 42501",
+      "actual": "Organization Admins cannot assign or modify Super Admin roles.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Unconfirmed email NOT linked by trigger & RPC returns UNVERIFIED_EMAIL",
+      "query": "INSERT unconfirmed auth.users + RPC",
+      "expected": "NULL & UNVERIFIED_EMAIL",
+      "actual": "null & UNVERIFIED_EMAIL",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Pending invitation returns INVITATION_PENDING without linking",
+      "query": "INSERT invited auth.users + RPC",
+      "expected": "INVITATION_PENDING",
+      "actual": "INVITATION_PENDING",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Non-superuser supabase_auth_admin trigger links confirmed normalized email",
+      "query": "INSERT confirmed auth.users as supabase_auth_admin",
+      "expected": "66666666-6666-6666-6666-666666666666",
+      "actual": "66666666-6666-6666-6666-666666666666",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Confirming pending user UPDATE fires trigger and links profile",
+      "query": "UPDATE auth.users SET email_confirmed_at = now()",
+      "expected": "99999999-9999-9999-9999-999999999999",
+      "actual": "99999999-9999-9999-9999-999999999999",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Unique index idx_user_profiles_single_active_email blocks case/space duplicate",
+      "query": "INSERT DUP@test.com active",
+      "expected": "Error 23505 unique_violation",
+      "actual": "duplicate key value violates unique constraint \"idx_user_profiles_single_active_email\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Duplicate active email profiles rejected by trigger & RPC (CONFLICT_DUPLICATE_EMAIL)",
+      "query": "INSERT dup auth.users + RPC (legacy no-index sim)",
+      "expected": "NULL & CONFLICT_DUPLICATE_EMAIL",
+      "actual": "null & CONFLICT_DUPLICATE_EMAIL",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Inactive profile rejected (PROFILE_INACTIVE)",
+      "query": "INSERT inactive auth.users + RPC",
+      "expected": "PROFILE_INACTIVE",
+      "actual": "PROFILE_INACTIVE",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Inactive organization rejected (ORG_INACTIVE_OR_MISSING)",
+      "query": "INSERT auth.users for inactive org + RPC",
+      "expected": "NULL & ORG_INACTIVE_OR_MISSING",
+      "actual": "null & ORG_INACTIVE_OR_MISSING",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Cashier updating other profile auth_user_id blocked by RLS (0 rows)",
+      "query": "UPDATE other user auth_user_id as CASHIER",
+      "expected": "affectedRows = 0",
+      "actual": "affectedRows = 0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Cashier changing own auth_user_id rejected (42501)",
+      "query": "UPDATE own auth_user_id as CASHIER",
+      "expected": "Error 42501",
+      "actual": "Direct modification of auth_user_id is prohibited. Profiles must be linked via verified authentication workflows.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "ORG_ADMIN direct auth_user_id update without token rejected (42501)",
+      "query": "UPDATE auth_user_id directly as ORG_ADMIN",
+      "expected": "Error 42501",
+      "actual": "Direct modification of auth_user_id is prohibited. Profiles must be linked via verified authentication workflows.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Expired link token rejected (42501)",
+      "query": "UPDATE auth_user_id with expired token",
+      "expected": "Error 42501",
+      "actual": "Direct modification of auth_user_id is prohibited. Profiles must be linked via verified authentication workflows.",
+      "passed": true
+    },
+    {
+      "suite": "Suite 5: Auth Linking",
+      "testName": "Already-linked UID email change blocks relinking & flags CONFLICT_CLAIMED",
+      "query": "UPDATE auth.users SET email = newmail@test.com + RPC",
+      "expected": "NULL target & CONFLICT_CLAIMED",
+      "actual": "null & CONFLICT_CLAIMED",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "Cashier inserting store rejected by RLS",
+      "query": "INSERT stores as CASHIER",
+      "expected": "Error 42501",
+      "actual": "new row violates row-level security policy for table \"stores\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "STORE_OFFICER inserting store rejected by RLS",
+      "query": "INSERT stores as STORE_OFFICER",
+      "expected": "Error 42501",
+      "actual": "new row violates row-level security policy for table \"stores\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "MANAGER inserting store in own org permitted (BRANCH_MANAGE)",
+      "query": "INSERT stores as MANAGER",
+      "expected": "Permitted",
+      "actual": "Permitted",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "ORG_ADMIN cross-org store insertion rejected",
+      "query": "INSERT stores cross-org",
+      "expected": "Error 42501",
+      "actual": "new row violates row-level security policy for table \"stores\"",
+      "passed": true
+    },
+    {
+      "suite": "Suite 6: Stores Security",
+      "testName": "Authenticated DELETE on stores rejected (revoked)",
+      "query": "DELETE FROM stores",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table stores",
+      "passed": true
+    },
+    {
+      "suite": "Suite 7: Audit Logs",
+      "testName": "Authenticated INSERT into audit_logs rejected",
+      "query": "INSERT audit_logs as ORG_ADMIN",
+      "expected": "Error 42501: permission denied",
+      "actual": "permission denied for table audit_logs",
+      "passed": true
+    },
+    {
+      "suite": "Suite 7: Audit Logs",
+      "testName": "service_role INSERT into audit_logs permitted",
+      "query": "INSERT audit_logs as service_role",
+      "expected": "Permitted",
+      "actual": "Permitted",
+      "passed": true
+    },
+    {
+      "suite": "Suite 7: Audit Logs",
+      "testName": "MANAGER reading own org audit_logs permitted",
+      "query": "SELECT audit_logs as MANAGER",
+      "expected": "1 row",
+      "actual": "1 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 7: Audit Logs",
+      "testName": "CASHIER denied reading audit_logs (0 rows)",
+      "query": "SELECT audit_logs as CASHIER",
+      "expected": "0 rows",
+      "actual": "0 rows",
+      "passed": true
+    },
+    {
+      "suite": "Suite 8: Atomic RPCs",
+      "testName": "CASHIER checkout via process_sale_atomic succeeds with server pricing",
+      "query": "process_sale_atomic(...)",
+      "expected": "status=SUCCESS",
+      "actual": "{\"status\":\"SUCCESS\",\"sale_id\":\"sale_test_1\",\"gl_posted\":true,\"amount_paid\":236,\"grand_total\":236,\"invoice_number\":\"INV-sale_test_1\",\"journal_number\":\"JRN-SALE-INV-sale_test_1\",\"payment_status\":\"PAID\",\"receipt_number\":\"REC-001\",\"unpaid_balance\":0,\"change_returned\":0,\"journal_entry_id\":\"je_sale_sale_test_1\"}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 8: Atomic RPCs",
+      "testName": "STORE_OFFICER blocked from process_sale_atomic",
+      "query": "process_sale_atomic as STORE_OFFICER",
+      "expected": "Error 42501",
+      "actual": "Access Denied: Role STORE_OFFICER is not authorized to process POS checkout sales",
+      "passed": true
+    },
+    {
+      "suite": "Suite 8: Atomic RPCs",
+      "testName": "CASHIER blocked from approving refund via process_refund_atomic",
+      "query": "process_refund_atomic as CASHIER",
+      "expected": "Error 42501",
+      "actual": "Access Denied: Role CASHIER is not authorized to approve refunds",
+      "passed": true
+    },
+    {
+      "suite": "Suite 8: Atomic RPCs",
+      "testName": "MANAGER refund via process_refund_atomic succeeds & restocks stock (20->18->19)",
+      "query": "process_refund_atomic as MANAGER",
+      "expected": "status=SUCCESS & current_stock=19",
+      "actual": "{\"status\":\"SUCCESS\",\"refund_id\":\"ref_mgr_1\"} stock=19.00",
+      "passed": true
+    },
+    {
+      "suite": "Suite 9: Atomic Sale-GL",
+      "testName": "CASHIER process_sale_atomic atomically posts balanced GL, lines, posting record & COA balances for sale_test_1",
+      "query": "SELECT journal_entries, journal_entry_lines, general_ledger, accounting_posting_records for sale_test_1",
+      "expected": "POSTED balanced Dr=236/Cr=236, Cash 1010=+236, Rev 4000=200, CGST 2110=18, SGST 2120=18",
+      "actual": "{\"je\":{\"id\":\"je_sale_sale_test_1\",\"organization_id\":\"org_test_alpha\",\"status\":\"POSTED\",\"total_debit\":\"236.00\",\"total_credit\":\"236.00\",\"source_type\":\"SALES_INVOICE\",\"source_id\":\"sale_test_1\"},\"lines\":[{\"code\":\"1010\",\"debit\":\"236.00\",\"credit\":\"0.00\"},{\"code\":\"2110\",\"debit\":\"0.00\",\"credit\":\"18.00\"},{\"code\":\"2120\",\"debit\":\"0.00\",\"credit\":\"18.00\"},{\"code\":\"4000\",\"debit\":\"0.00\",\"credit\":\"200.00\"}],\"glCount\":4,\"cashBal\":\"236.00\"}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 9: Atomic Sale-GL",
+      "testName": "Idempotent replay returns ALREADY_EXISTS + gl_posted=true with zero duplicate journals",
+      "query": "Re-run process_sale_atomic for sale_test_1",
+      "expected": "status=ALREADY_EXISTS, gl_posted=true, journal count=1",
+      "actual": "{\"status\":\"ALREADY_EXISTS\",\"sale_id\":\"sale_test_1\",\"gl_posted\":true,\"amount_paid\":236,\"grand_total\":236,\"invoice_number\":\"INV-sale_test_1\",\"journal_number\":\"JRN-SALE-INV-sale_test_1\",\"payment_status\":\"PAID\",\"receipt_number\":\"REC-001\",\"unpaid_balance\":0,\"change_returned\":0,\"journal_entry_id\":\"je_sale_sale_test_1\"} cnt=1",
+      "passed": true
+    },
+    {
+      "suite": "Suite 9: Atomic Sale-GL",
+      "testName": "Physical item sale posts Cash (400), AR (190, skipping CREDIT as cash), GST, COGS & Inventory atomically",
+      "query": "process_sale_atomic(sale_test_cogs_1)",
+      "expected": "total_debit=830, 1010=400, 1100=190, 4000=500, 2110=45, 2120=45, 5000=240, 1200=240",
+      "actual": "{\"resObj\":{\"status\":\"SUCCESS\",\"sale_id\":\"sale_test_cogs_1\",\"gl_posted\":true,\"amount_paid\":400,\"grand_total\":590,\"invoice_number\":\"INV-COGS-1\",\"journal_number\":\"JRN-SALE-INV-COGS-1\",\"payment_status\":\"PARTIALLY_PAID\",\"receipt_number\":\"REC-COGS-1\",\"unpaid_balance\":190,\"change_returned\":0,\"journal_entry_id\":\"je_sale_sale_test_cogs_1\"},\"je\":{\"id\":\"je_sale_sale_test_cogs_1\",\"total_debit\":\"830.00\",\"total_credit\":\"830.00\"},\"lines\":[{\"code\":\"1010\",\"debit\":\"400.00\",\"credit\":\"0.00\"},{\"code\":\"1100\",\"debit\":\"190.00\",\"credit\":\"0.00\"},{\"code\":\"4000\",\"debit\":\"0.00\",\"credit\":\"500.00\"},{\"code\":\"2110\",\"debit\":\"0.00\",\"credit\":\"45.00\"},{\"code\":\"2120\",\"debit\":\"0.00\",\"credit\":\"45.00\"},{\"code\":\"5000\",\"debit\":\"240.00\",\"credit\":\"0.00\"},{\"code\":\"1200\",\"debit\":\"0.00\",\"credit\":\"240.00\"}]}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 9: Atomic Sale-GL",
+      "testName": "Over-tendered CASH sale posts net Cash (590 after 110 change_returned) to GL without AR",
+      "query": "process_sale_atomic(sale_test_change_1)",
+      "expected": "change_returned=110, 1010=590, no 1100 AR line",
+      "actual": "{\"chgObj\":{\"status\":\"SUCCESS\",\"sale_id\":\"sale_test_change_1\",\"gl_posted\":true,\"amount_paid\":590,\"grand_total\":590,\"invoice_number\":\"INV-CHG-1\",\"journal_number\":\"JRN-SALE-INV-CHG-1\",\"payment_status\":\"PAID\",\"receipt_number\":\"REC-CHG-1\",\"unpaid_balance\":0,\"change_returned\":110,\"journal_entry_id\":\"je_sale_sale_test_change_1\"},\"lines\":[{\"code\":\"1010\",\"debit\":\"590.00\",\"credit\":\"0.00\"},{\"code\":\"4000\",\"debit\":\"0.00\",\"credit\":\"500.00\"},{\"code\":\"2110\",\"debit\":\"0.00\",\"credit\":\"45.00\"},{\"code\":\"2120\",\"debit\":\"0.00\",\"credit\":\"45.00\"},{\"code\":\"5000\",\"debit\":\"240.00\",\"credit\":\"0.00\"},{\"code\":\"1200\",\"debit\":\"0.00\",\"credit\":\"240.00\"}]}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 9: Atomic Sale-GL",
+      "testName": "CASHIER blocked from find_sales_missing_gl_postings diagnostics RPC",
+      "query": "find_sales_missing_gl_postings as CASHIER",
+      "expected": "Error 42501",
+      "actual": "Access Denied: Financial report or audit permission required",
+      "passed": true
+    },
+    {
+      "suite": "Suite 9: Atomic Sale-GL",
+      "testName": "ORG_ADMIN find_sales_missing_gl_postings detects orphan sales while atomic sales are clean",
+      "query": "SELECT sale_id FROM find_sales_missing_gl_postings",
+      "expected": "Contains sale_orphan_diag only",
+      "actual": "[\"sale_orphan_diag\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 10: Rollback & Recovery",
+      "testName": "Dec 17 down.sql drops new helpers AND restores exact pre-Dec-17 process_sale_atomic & post_journal_entry_atomic with least-privilege ACLs",
+      "query": "Execute 20261217000000.down.sql & inspect pg_proc/ACLs",
+      "expected": "Helpers dropped, prior RPC bodies restored, anon=false, authenticated=true",
+      "actual": "{\"helper_dropped\":true,\"diag_dropped\":true,\"sale_rpc_exists\":true,\"je_rpc_exists\":true,\"sale_rpc_restored\":true,\"je_rpc_restored\":true,\"anon_sale_exec\":false,\"auth_sale_exec\":true,\"anon_je_exec\":false,\"auth_je_exec\":true}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 10: Rollback & Recovery",
+      "testName": "Rolled-back process_sale_atomic executes pre-Dec-17 behavior cleanly while preserving prior committed sales & GL rows",
+      "query": "process_sale_atomic(sale_rolled_back_test)",
+      "expected": "status=SUCCESS, gl_posted=undefined, prior_sales=2, prior_journals=2",
+      "actual": "{\"rbPayload\":{\"status\":\"SUCCESS\",\"sale_id\":\"sale_rolled_back_test\",\"amount_paid\":118,\"grand_total\":118,\"payment_status\":\"PAID\",\"unpaid_balance\":0,\"change_returned\":0},\"preserved\":{\"prior_sales\":2,\"prior_journals\":2}}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 10: Rollback & Recovery",
+      "testName": "Forward recovery re-applies 20261217000000 idempotently, flags interim rolled-back sale, and restores atomic GL posting",
+      "query": "Re-apply 20261217000000.sql -> diagnostics -> process_sale_atomic(sale_forward_recovered_1)",
+      "expected": "diagIds includes sale_rolled_back_test & gl_posted=true with journal_entry_id",
+      "actual": "{\"diagIds\":[\"sale_rolled_back_test\",\"sale_orphan_diag\"],\"fwdPayload\":{\"status\":\"SUCCESS\",\"sale_id\":\"sale_forward_recovered_1\",\"gl_posted\":true,\"amount_paid\":118,\"grand_total\":118,\"invoice_number\":\"INV-FWD-1\",\"journal_number\":\"JRN-SALE-INV-FWD-1\",\"payment_status\":\"PAID\",\"receipt_number\":\"REC-FWD-1\",\"unpaid_balance\":0,\"change_returned\":0,\"journal_entry_id\":\"je_sale_sale_forward_recovered_1\"}}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 11: Org Schema & Sale Product Diagnostics",
+      "testName": "All organizations SELECT_COLUMNS projections query real PostgreSQL organizations table without 42703 errors",
+      "query": "SELECT <organizations projections> FROM public.organizations",
+      "expected": "All 4 projections succeed and return 1 row",
+      "actual": "All 4 projections valid",
+      "passed": true
+    },
+    {
+      "suite": "Suite 11: Org Schema & Sale Product Diagnostics",
+      "testName": "process_sale_atomic distinguishes missing, foreign-org (non-leaking), soft-deleted, and inactive products accurately",
+      "query": "process_sale_atomic on nonexistent / cross-org / soft-deleted / inactive products",
+      "expected": "Distinct accurate diagnostic messages and zero cross-org attribute leakage",
+      "actual": "{\"missingErr\":\"Product prod_nonexistent_18 does not exist\",\"crossOrgErr\":\"Access Denied: Product prod_beta_1 belongs to another organization and cannot be sold in org_test_alpha\",\"deletedErr\":\"Product prod_soft_del_18 has been soft-deleted in organization org_test_alpha\",\"inactiveErr\":\"Product prod_inactive_18 is inactive in organization org_test_alpha\"}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 11: Org Schema & Sale Product Diagnostics",
+      "testName": "20261218000000.down.sql restores pre-20261218000000 process_sale_atomic with least-privilege ACLs and re-applies cleanly",
+      "query": "Execute 20261218000000.down.sql -> inspect pg_proc/ACLs -> re-apply 20261218000000.sql",
+      "expected": "restored_pre_18=true, anon_exec=false, auth_exec=true, recovered_18=true",
+      "actual": "{\"rollback\":{\"restored_pre_18\":true,\"anon_exec\":false,\"auth_exec\":true},\"forward\":{\"recovered_18\":true}}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 12: Incident GL Diagnostics & Repair SQL",
+      "testName": "find_sales_missing_gl_postings returns all 4 affected colliding/non-colliding sales",
+      "query": "SELECT sale_id FROM find_sales_missing_gl_postings(orgAlphaId)",
+      "expected": "All 4 exact sale IDs returned",
+      "actual": "[\"sale_inc_0454_1\",\"sale_inc_0454_2\",\"sale_inc_0454_3\",\"sale_inc_0455\",\"sale_inc_unbal\",\"sale_orphan_diag\",\"sale_rolled_back_test\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 12: Incident GL Diagnostics & Repair SQL",
+      "testName": "diagnose_org_apex_01_gl_incident.sql queries A(pg_proc)-G execute cleanly on PostgreSQL",
+      "query": "Execute diagnose_org_apex_01_gl_incident.sql against PGlite",
+      "expected": "Zero SQL syntax or column errors",
+      "actual": "Executed cleanly",
+      "passed": true
+    },
+    {
+      "suite": "Suite 12: Incident GL Diagnostics & Repair SQL",
+      "testName": "Unedited repair_missing_sale_gl_proposed.sql is a safe NO-OP when v_approved_sale_ids is empty",
+      "query": "Execute repair SQL with default empty array",
+      "expected": "0 journals created",
+      "actual": "0",
+      "passed": true
+    },
+    {
+      "suite": "Suite 12: Incident GL Diagnostics & Repair SQL",
+      "testName": "Approved repair creates 4 balanced POSTED journals (no INV-26-0454 collision), exact GST, 4 audit logs, and is strictly idempotent",
+      "query": "Execute repair SQL twice for 4 incident sales",
+      "expected": "je=4, apr=4, audit=4, unbalanced=0, output_gst=31320, remaining_missing=0",
+      "actual": "{\"je_count\":4,\"apr_count\":4,\"audit_count\":4,\"total_output_gst\":\"31320.00\",\"unbalanced_je\":0,\"remaining_missing\":0}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 12: Incident GL Diagnostics & Repair SQL",
+      "testName": "Repair SQL aborts cleanly when net settled payments exceed grand_total (no fabricated balancing entry)",
+      "query": "Execute repair SQL on sale_inc_unbal (paid=1500, grand_total=1000)",
+      "expected": "Aborts with exceed grand_total and creates 0 journals",
+      "actual": "{\"unbalAborted\":true,\"jeCount\":0}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 12: Incident GL Diagnostics & Repair SQL",
+      "testName": "Repair SQL refuses cross-tenant sale_id outside target organization",
+      "query": "Execute repair SQL targeting orgAlphaId with sale_inc_beta",
+      "expected": "Aborts with refusing cross-tenant",
+      "actual": "true",
+      "passed": true
+    },
+    {
+      "suite": "Suite 13: Document Sequences & Dedup Index Gate",
+      "testName": "allocate_document_number advances monotonically above existing DB sales and skips colliding invoice numbers",
+      "query": "SELECT allocate_document_number(orgAlphaId, INVOICE, INV, 26, 4)",
+      "expected": "INV-26-0460, INV-26-0461, (skip 0462) -> INV-26-0463",
+      "actual": "[\"INV-26-0460\",\"INV-26-0461\",\"INV-26-0463\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 13: Document Sequences & Dedup Index Gate",
+      "testName": "allocate_document_number rejects anon callers and cross-tenant org requests",
+      "query": "anon & authenticated cross-org calls",
+      "expected": "Both rejected",
+      "actual": "{\"anonRejected\":true,\"crossOrgSeqRejected\":true}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 13: Document Sequences & Dedup Index Gate",
+      "testName": "add_unique_invoice_index_after_dedup.sql safely aborts while duplicate INV-26-0454 rows exist",
+      "query": "Execute add_unique_invoice_index_after_dedup.sql with 3 INV-26-0454 rows",
+      "expected": "Aborts cleanly with duplicate error message",
+      "actual": "true",
+      "passed": true
+    },
+    {
+      "suite": "Suite 13: Document Sequences & Dedup Index Gate",
+      "testName": "repair_missing_sale_gl_proposed.sql aborts cleanly for sales inside a locked/closed accounting period",
+      "query": "Execute repair SQL on sale_inc_locked (2025-01-15, LOCKED period)",
+      "expected": "Aborts with locked/closed accounting period",
+      "actual": "true",
+      "passed": true
+    },
+    {
+      "suite": "Suite 13: Document Sequences & Dedup Index Gate",
+      "testName": "20261219000000.down.sql performs non-destructive rollback preserving document_sequences and re-applies cleanly with least-privilege ACLs",
+      "query": "Execute down.sql -> inspect -> re-apply up.sql",
+      "expected": "fn dropped, document_sequences & counters preserved, then fn restored with anon=false, auth=true",
+      "actual": "{\"before\":{\"cnt\":1},\"down\":{\"table_preserved\":true,\"seq_rows_after\":1,\"fn_dropped\":true},\"up\":{\"table_restored\":true,\"seq_rows_restored\":1,\"anon_exec\":false,\"auth_exec\":true}}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 14: Multi-Tenant Concurrency & Isolation",
+      "testName": "5 concurrent allocate_document_number calls in same org return 5 strictly unique numbers",
+      "query": "Promise.all(5 x allocate_document_number(orgAlphaId))",
+      "expected": "5 distinct sequential invoice numbers",
+      "actual": "[\"INV-26-0470\",\"INV-26-0471\",\"INV-26-0472\",\"INV-26-0473\",\"INV-26-0474\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 14: Multi-Tenant Concurrency & Isolation",
+      "testName": "Independent tenant sequence allocation is isolated from another organization counter",
+      "query": "allocate_document_number(orgBetaId, INVOICE, INV, 26, 4)",
+      "expected": "INV-26-0001",
+      "actual": "INV-26-0001",
+      "passed": true
+    },
+    {
+      "suite": "Suite 14: Multi-Tenant Concurrency & Isolation",
+      "testName": "RLS on document_sequences restricts authenticated reads strictly to caller organization",
+      "query": "SELECT organization_id FROM public.document_sequences as orgAlpha cashier",
+      "expected": "Only [org_test_alpha] visible",
+      "actual": "[\"org_test_alpha\"]",
+      "passed": true
+    },
+    {
+      "suite": "Suite 14: Multi-Tenant Concurrency & Isolation",
+      "testName": "Failed process_sale_atomic rolls back atomically with zero orphan sales or journal entries",
+      "query": "process_sale_atomic with nonexistent product",
+      "expected": "Throws error, sales_cnt=0, je_cnt=0",
+      "actual": "{\"before\":0,\"atomicFailedCleanly\":true,\"after\":{\"sales_cnt\":0,\"je_cnt\":0}}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 14: Multi-Tenant Concurrency & Isolation",
+      "testName": "Repeated submission of identical sale creates zero duplicate sales, payments, stock movements, or GL journals",
+      "query": "2 x process_sale_atomic(sale_idem_s14, idem_s14_replay)",
+      "expected": "status1=SUCCESS, status2=ALREADY_EXISTS, gl_posted=true, sales=1, pay=1, je=1, mov=1",
+      "actual": "{\"s1\":\"SUCCESS\",\"s2\":\"ALREADY_EXISTS\",\"gl1\":true,\"gl2\":true,\"sales_cnt\":1,\"pay_cnt\":1,\"je_cnt\":1,\"mov_cnt\":1}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 15: Stock & Sale Integrity",
+      "testName": "Stock=0 sale rejected atomically with insufficient stock error, zero sale, zero movement, and zero GL",
+      "query": "process_sale_atomic(Dishwasher, stock=0, qty=3)",
+      "expected": "SQLSTATE 22023 + Insufficient stock for product Dishwasher (Current: 0.00, Requested: 3.00), sales=0, je=0, mov=0, stock=0",
+      "actual": "{\"dishErrCode\":\"22023\",\"dishErrMsg\":\"Insufficient stock for product Dishwasher (Current: 0.00, Requested: 3.00)\",\"sales_cnt\":0,\"je_cnt\":0,\"mov_cnt\":0,\"stock_after\":\"0.00\"}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 15: Stock & Sale Integrity",
+      "testName": "Valid sale deducts 5->2 stock once, blocks oversell of remaining 2 stock, handles idempotent replay without double deduction, and posts balanced GL",
+      "query": "Valid sale (qty=3) -> oversell attempt (qty=3) -> idempotent replay",
+      "expected": "stock=2, ok_sales=1, ov_sales=0, mov=1, je=1, replay=ALREADY_EXISTS, gl_debit=gl_credit",
+      "actual": "{\"okStatus\":\"SUCCESS\",\"secondAttemptRes\":{\"rejected\":true,\"msg\":\"Insufficient stock for product Dishwasher Pro (Current: 2.00, Requested: 3.00)\"},\"replayStatus\":\"ALREADY_EXISTS\",\"stock_after\":\"2.00\",\"ok_sales_cnt\":1,\"ov_sales_cnt\":0,\"mov_cnt\":1,\"je_cnt\":1,\"gl_debit\":\"166200.00\",\"gl_credit\":\"166200.00\"}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 15: Stock & Sale Integrity",
+      "testName": "Tenant-isolated stock check prevents cross-org product access and preserves foreign stock",
+      "query": "orgAlpha cashier sells prod_beta_1",
+      "expected": "Rejected with belongs to another organization & Beta stock untouched (15)",
+      "actual": "{\"crossOrgDishErr\":\"Access Denied: Product prod_beta_1 belongs to another organization and cannot be sold in org_test_alpha\",\"betaStock\":\"15.00\"}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 16: Collision Reconciliation SQL",
+      "testName": "Read-only reconcile_invoice_number_collisions_readonly.sql contains zero DDL/DML and identifies all 3 INV-26-0454 duplicates with GL & scope analysis",
+      "query": "Execute reconcile_invoice_number_collisions_readonly.sql against PGlite",
+      "expected": "no mutations, sales count unchanged, INV-26-0454 count=3, 3 detail rows, ORG_WIDE scope detects duplicate",
+      "actual": "{\"hasMutatingStatements\":false,\"salesBefore\":16,\"salesAfter\":16,\"inv454Count\":3,\"inv454DetailRows\":3,\"orgWideDupGroups\":1}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 17: Allocator RPC & Six-Sale GL",
+      "testName": "verify_allocator_rpc_readonly.sql is strictly read-only and verifies prerequisite columns, single SECURITY DEFINER signature, and least-privilege grants",
+      "query": "Execute verify_allocator_rpc_readonly.sql against PGlite",
+      "expected": "no mutations, 5 prereq cols, 1 overload, matches_frontend_contract=true, secdef=true, anon_exec=false, auth_exec=true, rls=true, 4 helpers",
+      "actual": "{\"allocHasMutating\":false,\"migCount\":3,\"prereqColCount\":5,\"tableExists\":true,\"rlsEnabled\":true,\"authInsert\":false,\"procCount\":1,\"matchesContract\":true,\"secDef\":true,\"anonExec\":false,\"authExec\":true,\"helperCount\":4}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 17: Allocator RPC & Six-Sale GL",
+      "testName": "Named-parameter authenticated INVOICE & RECEIPT allocations succeed separately and concurrently with zero duplicates",
+      "query": "Separate + 4x concurrent Promise.all calls using p_org_id/p_doc_type/p_prefix/p_year/p_pad",
+      "expected": "5 unique INV-26-* and 5 unique BLR-2026-* numbers",
+      "actual": "{\"invAll\":[\"INV-26-0475\",\"INV-26-0476\",\"INV-26-0477\",\"INV-26-0478\",\"INV-26-0479\"],\"recAll\":[\"BLR-2026-00470\",\"BLR-2026-00471\",\"BLR-2026-00472\",\"BLR-2026-00473\",\"BLR-2026-00474\"]}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 17: Allocator RPC & Six-Sale GL",
+      "testName": "diagnose_six_missing_gl_sales_readonly.sql is strictly read-only, flags _jq7ld vs _2m8h0 without substitution, and classifies every journal status",
+      "query": "Execute diagnose_six_missing_gl_sales_readonly.sql against PGlite",
+      "expected": "no mutations, 6 rows, _jq7ld flagged missing with _2m8h0 suggestion, DRAFT/REVERSED/POSTED/ELIGIBLE classified accurately",
+      "actual": "{\"sixDiagHasMutating\":false,\"salesUnchanged\":true,\"row3Exists\":false,\"row3Similar\":[\"sale_conv_1797591772384_jq7ld\",\"sale_conv_1797662194254_2m8h0\"],\"byId\":{\"sale_conv_1797680582134_3tw4m\":\"MISSING_GL_ELIGIBLE_FOR_PROPOSED_REPAIR\",\"sale_1797680475157_7bs8hit\":\"DRAFT_OR_PENDING_JOURNAL_MANUAL_REVIEW\",\"sale_conv_1797662194254_jq7ld\":\"MISSING_SALE_ID_VERIFY_ORIGINAL_LIST\",\"sale_conv_1797591772384_jq7ld\":\"REVERSED_JOURNAL_MANUAL_REVIEW\",\"sale_1797594182657_1on15bp\":\"MISSING_GL_ELIGIBLE_FOR_PROPOSED_REPAIR\",\"sale_conv_1797594066496_hylxb\":\"ALREADY_POSTED_DO_NOT_REPAIR\"}}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 17: Allocator RPC & Six-Sale GL",
+      "testName": "Proposed repair_six_sales_gl_proposed.sql defaults to safe NO-OP with ROLLBACK and zero DB mutations",
+      "query": "Execute unedited repair_six_sales_gl_proposed.sql",
+      "expected": "ends with ROLLBACK, empty v_approved_sale_ids, zero journal inserts",
+      "actual": "{\"endsWithRollback\":true,\"emptyDefaultArray\":true,\"jeBefore\":13,\"jeAfter\":13}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 17: Allocator RPC & Six-Sale GL",
+      "testName": "diagnose_six_missing_gl_sales_live_production.sql is strictly read-only and executes cleanly against real credit_notes/sales/journal_entries schema",
+      "query": "Execute diagnose_six_missing_gl_sales_live_production.sql against PGlite",
+      "expected": "no mutations, 6 rows returned, zero column errors",
+      "actual": "{\"liveSixMutating\":false,\"rowCount\":6}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 18: Snapshots, Soft Delete & Branding",
+      "testName": "Additive migration 20261222000000 applies idempotently with snapshot/audit columns and RLS on document_branding_assets",
+      "query": "Execute migration twice",
+      "expected": "8 columns added (4 sales + 4 quotations) and RLS enabled",
+      "actual": "{\"colCount\":8,\"rlsEnabled\":true}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 18: Snapshots, Soft Delete & Branding",
+      "testName": "document_branding_assets enforces tenant isolation, admin-only org logo, and owner-only user avatar",
+      "query": "Insert/select as Alpha admin, Beta admin, and Alpha cashier",
+      "expected": "Beta sees 0 & denied insert; cashier denied org logo & allowed own avatar",
+      "actual": "{\"betaVisible\":0,\"betaInsertDenied\":true,\"cashierOrgLogoDenied\":true}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 18: Snapshots, Soft Delete & Branding",
+      "testName": "soft_delete_quotation records audit fields and never deletes or unlinks the converted invoice",
+      "query": "Call soft_delete_quotation on converted quote",
+      "expected": "deleted_at/by/reason set, linked_invoice_id preserved, linked sale intact",
+      "actual": "{\"rpc\":{\"success\":true,\"quotationId\":\"qt_s18_conv\",\"quoteNumber\":\"QT-S18-001\",\"linkedInvoicePreserved\":true},\"qtDeleted\":true,\"reason\":\"Duplicate quote\",\"linkedInvoiceId\":\"sale_s18_linked\",\"saleStillActive\":true}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 18: Snapshots, Soft Delete & Branding",
+      "testName": "soft_delete_sale blocks paid invoice and unauthorized cashier while soft-deleting unposted draft",
+      "query": "Call soft_delete_sale on paid sale, draft as cashier, draft as admin",
+      "expected": "paidBlocked=true, cashierBlocked=true, draft soft-deleted with audit reason",
+      "actual": "{\"paidBlocked\":true,\"cashierBlocked\":true,\"draftRpc\":{\"saleId\":\"sale_s18_draft\",\"success\":true,\"invoiceNumber\":\"INV-26-S18D\"},\"draftReason\":\"Entered in error\"}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 18: Snapshots, Soft Delete & Branding",
+      "testName": "Rollback 20261222000000.down.sql is non-destructive (drops RPCs only, preserves audit history & branding assets)",
+      "query": "Execute 20261222000000 rollback SQL",
+      "expected": "both RPCs removed, asset_count>=2, preserved_audit=1",
+      "actual": "{\"has_sale_fn\":false,\"has_quote_fn\":false,\"asset_count\":2,\"preserved_audit\":1}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 19: Sessions, Features, Notifications & Quote Conversion",
+      "testName": "Migration 20261223000000 applies idempotently twice with zero errors",
+      "query": "Execute 20261223000000 SQL twice",
+      "expected": "Both executions succeed",
+      "actual": "OK",
+      "passed": true
+    },
+    {
+      "suite": "Suite 19: Sessions, Features, Notifications & Quote Conversion",
+      "testName": "user_sessions enforces single active session, conflict modal payload, revocation & cross-user isolation",
+      "query": "Register A, conflict B, force replace B, validate A/B, attempt cross-user revoke",
+      "expected": "A active, B conflict, B replaces A (A revoked), crossRevokeBlocked=true, crossOrg=0",
+      "actual": "{\"a\":\"ACTIVE\",\"bConflict\":\"CONFLICT\",\"bReplace\":\"ACTIVE\",\"revokedCount\":1,\"valA\":{\"valid\":false,\"reason\":\"SESSION_REVOKED\",\"revokedAt\":\"2026-12-23T05:30:54.07+00:00\",\"revokeReason\":\"REPLACED_BY_NEW_LOGIN\"},\"valB\":{\"valid\":true,\"sessionId\":\"sess_62015abbfdaf4b819984382bf59e4c70\"},\"valBAfterLogout\":{\"valid\":false,\"reason\":\"SESSION_REVOKED\",\"revokedAt\":\"2026-12-23T05:30:54.075+00:00\",\"revokeReason\":\"USER_SIGN_OUT\"},\"crossRevokeBlocked\":true,\"alphaSeeBetaSess\":0}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 19: Sessions, Features, Notifications & Quote Conversion",
+      "testName": "organization_features enforces Inventory Start Date constraint, admin-only writes & tenant isolation",
+      "query": "Insert NULL start date with inventory_enabled=true, admin upsert, cashier update, beta read",
+      "expected": "missingInvDateBlocked=true, cashierFeatureWriteBlocked=true, betaReads=0",
+      "actual": "{\"missingInvDateBlocked\":true,\"cashierFeatureWriteBlocked\":true,\"betaReads\":0}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 19: Sessions, Features, Notifications & Quote Conversion",
+      "testName": "convert_quotation_to_invoice_atomic allocates DB invoice number, sets PENDING, guarantees idempotency & creates notification",
+      "query": "Convert qt_s19_conv_1 twice via convert_quotation_to_invoice_atomic",
+      "expected": "1 sale row (PENDING), INV-YY-XXXX allocated, conv2 alreadyConverted=true, notification=1, betaNotifs=0",
+      "actual": "{\"conv1\":{\"saleId\":\"sale_qconv_dabf40f8915f4836a7e88965011f27ee\",\"quoteId\":\"qt_s19_conv_1\",\"success\":true,\"glPosted\":true,\"grandTotal\":1180,\"syncStatus\":\"SYNCED\",\"quoteNumber\":\"QT-S19-001\",\"invoiceNumber\":\"INV-26-9007\",\"paymentStatus\":\"PENDING\",\"receiptNumber\":\"BLR-2026-90003\",\"journalEntryId\":\"je_qconv_2a877e639e02436cb7fc1f2e295357fc\",\"alreadyConverted\":false},\"conv2AlreadyConverted\":true,\"conv2SameSale\":true,\"salesRow\":{\"cnt\":1,\"status\":\"PENDING\",\"qn\":\"QT-S19-001\",\"inv_num\":\"INV-26-9007\"},\"notifCount\":1,\"betaNotifs\":0}",
+      "passed": true
+    },
+    {
+      "suite": "Suite 19: Sessions, Features, Notifications & Quote Conversion",
+      "testName": "Rollback 20261223000000.down.sql is non-destructive (drops RPCs only, preserves tables & rows)",
+      "query": "Execute 20261223000000 rollback SQL",
+      "expected": "RPCs removed, sessions/features/notifications rows preserved",
+      "actual": "{\"has_conv_fn\":false,\"has_reg_fn\":false,\"sessions_preserved\":3,\"features_preserved\":1,\"notifs_preserved\":1}",
+      "passed": true
+    }
+  ]
+}
